@@ -206,6 +206,12 @@ impl TrackDecoder {
 
         let duration_ms = if is_live {
             None
+        } else if matches!(playable.source, TrackSource::HttpVod { .. }) {
+            playable.duration_ms.or_else(|| {
+                track
+                    .num_frames
+                    .map(|n| (n as u128 * 1000 / src_rate as u128) as u64)
+            })
         } else {
             track
                 .num_frames

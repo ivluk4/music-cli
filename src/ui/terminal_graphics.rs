@@ -3,7 +3,7 @@ mod probe;
 
 use crate::core::AtomicU64;
 use crate::core::art::CoverTexture;
-use crate::core::types::{CoverMode, GlyphPalette, PlayerView, SourceTab};
+use crate::core::types::{CoverMode, GlyphPalette, SourceTab};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 use image::{ImageEncoder, RgbaImage};
@@ -277,7 +277,6 @@ impl Encoder {
 pub struct FrameContext {
     pub area: Rect,
     pub tab: SourceTab,
-    pub view: PlayerView,
     pub ytm: bool,
     pub palette: GlyphPalette,
 }
@@ -733,7 +732,6 @@ mod tests {
         FrameContext {
             area: Rect::new(0, 0, 80, 24),
             tab: SourceTab::Local,
-            view: PlayerView::Split,
             ytm: false,
             palette: GlyphPalette::Pixel,
         }
@@ -894,80 +892,6 @@ mod tests {
             ..request(rect)
         }));
         assert_eq!(jobs.try_recv().unwrap().key.size, (1920, 960));
-    }
-
-    #[test]
-    fn native_zen_hands_keep_their_placements_and_clear_on_hide() {
-        for protocol in [
-            GraphicsProtocol::Kitty,
-            GraphicsProtocol::Sixel,
-            GraphicsProtocol::ITerm2,
-        ] {
-            let config = AppConfig::default();
-            let (mut app, _, _) = App::for_test(config);
-            app.config.glyph_palette = GlyphPalette::Pixel;
-            app.config.cover_mode = CoverMode::StaticGlow;
-            app.config.visualizer_mode = crate::core::types::VisualizerMode::Perimeter;
-            app.graphics.set_caps(manager(protocol).caps());
-            app.view_mode = PlayerView::CoverOnly;
-            app.toggle_zen_hands();
-            let (jobs, done) = control_worker(&mut app.graphics);
-            let mut terminal = Terminal::new(TestBackend::new(120, 32)).unwrap();
-            let mut draw = |app: &mut App| {
-                terminal.draw(|frame| crate::ui::draw(frame, app)).unwrap();
-            };
-            draw(&mut app);
-            let mut cover_rect = None;
-            for job in jobs.try_iter() {
-                if matches!(job.surface, Surface::HandLeft | Surface::HandRight) {
-                    done.send(job.encode()).unwrap();
-                } else {
-                    cover_rect = Some((job.key.size.0 / 8, job.key.size.1 / 16));
-                }
-            }
-            draw(&mut app);
-            let left = app.graphics.wanted[&Surface::HandLeft].rect;
-            let right = app.graphics.wanted[&Surface::HandRight].rect;
-            assert_eq!(left.x, 0);
-            assert_eq!(right.right(), 120);
-            assert!(left.right() >= 8 && right.width >= 8);
-            assert!((left.y * 2 + left.height).abs_diff(right.y * 2 + right.height) <= 1);
-            let (cover_width, _) = cover_rect.unwrap();
-            let cover_left = (120 - cover_width as u16) / 2;
-            // The six-cell perimeter grows twelve columns to either side.
-            assert_eq!(left.right() + 14, cover_left);
-            assert_eq!(right.left(), cover_left + cover_width as u16 + 14);
-            let mut output = Vec::new();
-            assert!(!app.graphics.prepare_output(&mut output).unwrap());
-            app.graphics.present(&mut output).unwrap();
-            draw(&mut app);
-            output.clear();
-            assert!(!app.graphics.prepare_output(&mut output).unwrap());
-            app.graphics.present(&mut output).unwrap();
-            assert!(output.is_empty());
-
-            app.show_help = true;
-            draw(&mut app);
-            assert!(app.graphics.wanted.is_empty());
-            assert_eq!(
-                app.graphics.prepare_output(Vec::new()).unwrap(),
-                protocol != GraphicsProtocol::Kitty
-            );
-            assert!(app.graphics.active.is_empty());
-            app.show_help = false;
-            draw(&mut app);
-            assert!(app.graphics.wanted.contains_key(&Surface::HandRight));
-            app.graphics.present(Vec::new()).unwrap();
-            app.toggle_zen_hands();
-            draw(&mut app);
-            assert!(!app.graphics.wanted.contains_key(&Surface::HandLeft));
-            assert!(!app.graphics.wanted.contains_key(&Surface::HandRight));
-            assert_eq!(
-                app.graphics.prepare_output(Vec::new()).unwrap(),
-                protocol != GraphicsProtocol::Kitty
-            );
-            assert!(app.graphics.active.is_empty());
-        }
     }
 
     fn seed(manager: &mut GraphicsManager, rect: Rect) {
@@ -1177,7 +1101,7 @@ mod tests {
                 ),
                 2 => manager.begin_frame(
                     FrameContext {
-                        view: PlayerView::CoverOnly,
+                        area: Rect::new(0, 0, 100, 30),
                         ..context()
                     },
                     false,
@@ -1188,45 +1112,6 @@ mod tests {
             assert_eq!(output, KITTY_DELETE_ALL);
             assert!(manager.surfaces.is_empty() && manager.active.is_empty());
         }
-    }
-
-    #[test]
-    fn g_cycles_without_persisting_the_terminal_fallback() {
-        let (mut app, _, _) = App::for_test(AppConfig::default());
-        let press = |app: &mut App| {
-            crate::ui::input::handle_event(
-                app,
-                Event::Key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT)),
-            );
-        };
-        for (palette, name, label) in [
-            (GlyphPalette::Ascii, "ASCII", "g:ascii"),
-            (GlyphPalette::HalfBlock, "Pixel", "g:pixel"),
-            (GlyphPalette::Pixel, "HD", "g:hd>pixel"),
-        ] {
-            app.config.glyph_palette = palette;
-            assert_eq!(palette.display_name(), name);
-            assert_eq!(
-                crate::ui::cover_pane::mode_buttons(&app, String::new())[2].0,
-                label
-            );
-        }
-        assert!(app.graphics.caps().description().starts_with("Graphics · "));
-        app.config = AppConfig::default();
-        assert_eq!(app.config.glyph_palette, GlyphPalette::Ascii);
-        press(&mut app);
-        assert_eq!(app.config.glyph_palette, GlyphPalette::HalfBlock);
-        press(&mut app);
-        assert_eq!(
-            app.graphics.caps().effective(app.config.glyph_palette),
-            GlyphPalette::HalfBlock
-        );
-        let saved = serde_json::to_value(&app.config).unwrap();
-        assert_eq!(saved["glyph_palette"], "Pixel");
-        let restored: AppConfig = serde_json::from_value(saved).unwrap();
-        assert_eq!(restored.glyph_palette, GlyphPalette::Pixel);
-        press(&mut app);
-        assert_eq!(app.config.glyph_palette, GlyphPalette::Ascii);
     }
 
     #[test]

@@ -21,10 +21,6 @@ pub enum SettingsAction {
     OutputMode,
     InstallHelper,
     YtmAccount(AccountAction),
-    PlayerView,
-    Visualizer,
-    CoverMode,
-    GlyphMode,
     Icons,
     GlobalHotkeys,
     Hotkey(HotkeyAction),
@@ -396,22 +392,6 @@ fn rows(app: &App) -> Vec<Row> {
     rows.push(Row::section("Interface"));
     rows.extend([
         Row::action(
-            SettingsAction::PlayerView,
-            format!("View · {}", app.view_mode.label()),
-        ),
-        Row::action(
-            SettingsAction::Visualizer,
-            format!("Visualizer · {}", app.config.visualizer_mode.label()),
-        ),
-        Row::action(
-            SettingsAction::CoverMode,
-            format!("Cover · {}", app.config.cover_mode.label()),
-        ),
-        Row::action(
-            SettingsAction::GlyphMode,
-            format!("Palette · {}", app.config.glyph_palette.display_name()),
-        ),
-        Row::action(
             SettingsAction::Icons,
             match app.config.icon_set {
                 IconSet::Unicode => "Icons · Unicode [A]",
@@ -421,13 +401,11 @@ fn rows(app: &App) -> Vec<Row> {
     ]);
     rows.push(Row::info(
         "graphics",
-        app.hd_fallback().unwrap_or_else(|| {
-            if app.compatibility_mode() {
-                "Graphics · compatibility mode (ASCII)".to_owned()
-            } else {
-                app.graphics.caps().description()
-            }
-        }),
+        if app.compatibility_mode() {
+            "Graphics · compatibility mode (ASCII)".to_owned()
+        } else {
+            app.graphics.caps().description()
+        },
     ));
 
     rows
@@ -472,10 +450,6 @@ pub fn activate(app: &mut App, action: SettingsAction) {
         SettingsAction::InstallHelper if !app.ytm.capabilities.helper => app.install_yt_dlp(),
         SettingsAction::InstallHelper => {}
         SettingsAction::YtmAccount(action) => app.ytm_account_action(action),
-        SettingsAction::PlayerView => app.cycle_player_view(),
-        SettingsAction::Visualizer => app.cycle_visualizer_mode(),
-        SettingsAction::CoverMode => app.cycle_cover_mode(),
-        SettingsAction::GlyphMode => app.cycle_glyph_palette(),
         SettingsAction::Icons => app.toggle_icon_set(),
         SettingsAction::GlobalHotkeys => app.toggle_global_hotkeys(),
         SettingsAction::Hotkey(hotkey) => {
@@ -788,17 +762,17 @@ mod tests {
             app.audio_devices = (0..32).map(|id| format!("DAC {id:02}")).collect();
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal.draw(|frame| draw_ui(frame, &mut app)).unwrap();
-            let view = app
+            let sort = app
                 .hitboxes
-                .target(&HitAction::PlayerView)
+                .target(&HitAction::Sort)
                 .unwrap()
                 .rect
                 .as_position();
             app.show_settings = true;
             terminal.draw(|frame| draw_ui(frame, &mut app)).unwrap();
 
-            click(&mut app, view);
-            assert_eq!(app.view_mode, crate::core::types::PlayerView::Split);
+            click(&mut app, sort);
+            assert_eq!(app.config.sort_field, crate::core::types::SortField::Artist);
             mouse(&mut app, Position::new(0, 0), MouseEventKind::ScrollDown);
             assert!(app.settings.top.is_none());
             assert!(commands.try_recv().is_err());
@@ -831,7 +805,7 @@ mod tests {
                 terminal
                     .backend()
                     .buffer()
-                    .cell(view)
+                    .cell(sort)
                     .unwrap()
                     .modifier
                     .contains(Modifier::DIM)
@@ -865,11 +839,11 @@ mod tests {
             terminal.draw(|frame| draw_ui(frame, &mut app)).unwrap();
             click(&mut app, close);
             assert!(!app.show_settings);
-            click(&mut app, view);
-            assert_eq!(app.view_mode, crate::core::types::PlayerView::Split);
+            click(&mut app, sort);
+            assert_eq!(app.config.sort_field, crate::core::types::SortField::Artist);
             terminal.draw(|frame| draw_ui(frame, &mut app)).unwrap();
-            click(&mut app, view);
-            assert_eq!(app.view_mode, crate::core::types::PlayerView::CoverOnly);
+            click(&mut app, sort);
+            assert_eq!(app.config.sort_field, crate::core::types::SortField::Title);
         }
     }
 

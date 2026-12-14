@@ -26,19 +26,23 @@ pub enum LocalView {
 }
 
 impl LocalView {
-    pub const ALL: [Self; 4] = [Self::Tracks, Self::Albums, Self::Artists, Self::Folders];
+    pub const ALL: [Self; 2] = [Self::Tracks, Self::Folders];
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Tracks => "all tracks",
+            Self::Tracks => "All tracks",
             Self::Albums => "Albums",
             Self::Artists => "Artists",
-            Self::Folders => "playlists",
+            Self::Folders => "Playlists",
         }
     }
 
     pub fn index(self) -> usize {
-        self as usize
+        match self {
+            Self::Tracks => 0,
+            Self::Folders => 1,
+            Self::Albums | Self::Artists => self as usize,
+        }
     }
 }
 

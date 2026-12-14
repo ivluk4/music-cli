@@ -26,8 +26,8 @@ use crate::core::stream::youtube::{
     spawn_stream_worker,
 };
 use crate::core::types::{
-    AudioCommand, AudioEvent, OutputMode, PlaybackSnapshot, PlayerView, RequestId, SortDir,
-    SortField, SourceTab, TrackId, TrackMeta, TransportState,
+    AudioCommand, AudioEvent, CoverMode, GlyphPalette, OutputMode, PlaybackSnapshot, RequestId,
+    SortDir, SortField, SourceTab, TrackId, TrackMeta, TransportState,
 };
 use crate::core::ytm::model::YtmItem;
 use crate::core::ytm::worker::{CatalogRequest, CatalogResponse};
@@ -78,9 +78,6 @@ pub struct App {
     pub loaded_art_track: Option<TrackId>,
     art_track: Option<TrackId>,
     terminal_compatibility: bool,
-
-    pub view_mode: PlayerView,
-    pub zen_hands: bool,
 
     pub library_rx: Receiver<LibraryEvent>,
     pub scan_cancel: Arc<AtomicBool>,
@@ -225,9 +222,7 @@ impl App {
         let prefetch_tx = spawn_resolver("ytm-prefetch", resolve_results);
         Self {
             saved_config: config.clone(),
-            zen_hands: config.zen_hands,
             active_tab: config.active_tab,
-            view_mode: Self::configured_view(&config),
             local: LocalState::new(config.local_view),
             ytm: YtmState::new(config.ytm_player_view),
             sc: ScState::default(),
@@ -376,7 +371,6 @@ impl App {
             self.handle_resolve(response);
         }
 
-        // Downloads, helper installation and station discovery run on the auxiliary lane.
         let mut refresh_library = false;
         while let Ok(res) = self.stream_res_rx.try_recv() {
             match res {
@@ -506,7 +500,7 @@ impl App {
 
         let is_playing = self.snapshot.state == TransportState::Playing;
         self.cover
-            .update(dt_secs, is_playing, self.config.cover_mode);
+            .update(dt_secs, is_playing, CoverMode::StaticGlow);
 
         if self.art_track != self.snapshot.track_id {
             self.art_track = self.snapshot.track_id;
@@ -540,8 +534,6 @@ impl App {
             }
         }
 
-        self.refresh_prefetch_near_eof();
-        self.prefetch_mix();
         self.analyzer.update(dt_secs, is_playing);
 
         self.drain_library_events();
@@ -611,29 +603,15 @@ impl App {
         self.persist_config();
     }
 
-    pub fn cycle_cover_mode(&mut self) {
-        self.hitboxes.invalidate();
-        self.graphics.invalidate();
-        self.config.cover_mode = self.config.cover_mode.next();
-        self.persist_config();
-    }
-
-    pub fn cycle_glyph_palette(&mut self) {
-        self.hitboxes.invalidate();
-        self.config.glyph_palette = self.config.glyph_palette.next();
-        self.graphics.invalidate();
-        self.persist_config();
-    }
-
     pub fn compatibility_mode(&self) -> bool {
         self.terminal_compatibility || self.config.compatibility_mode
     }
 
-    pub fn requested_palette(&self) -> crate::core::types::GlyphPalette {
+    pub fn requested_palette(&self) -> GlyphPalette {
         if self.compatibility_mode() {
-            crate::core::types::GlyphPalette::Ascii
+            GlyphPalette::Ascii
         } else {
-            self.config.glyph_palette
+            GlyphPalette::Pixel
         }
     }
 
@@ -645,87 +623,33 @@ impl App {
         }
     }
 
-    pub fn hd_fallback(&self) -> Option<String> {
-        use crate::core::types::GlyphPalette;
-        if self.config.glyph_palette != GlyphPalette::Pixel {
-            return None;
-        }
-        if self.compatibility_mode() {
-            Some("HD > ASCII: compatibility mode".into())
-        } else if self.graphics.caps().effective(GlyphPalette::Pixel) == GlyphPalette::HalfBlock {
-            Some(format!(
-                "HD > Pixel: {}",
-                self.graphics.caps().unavailable_reason()
-            ))
-        } else {
-            None
-        }
-    }
-
-    pub fn toggle_zen_hands(&mut self) {
-        if !self.view_mode.is_centered_zen() || self.has_modal() {
-            return;
-        }
-        self.zen_hands = !self.zen_hands;
-        self.config.zen_hands = self.zen_hands;
-        self.hitboxes.invalidate();
-        self.graphics.invalidate();
-        self.persist_config();
-    }
-
-    pub fn cycle_visualizer_mode(&mut self) {
-        self.hitboxes.invalidate();
-        self.config.visualizer_mode = self.config.visualizer_mode.next();
-        self.persist_config();
-    }
-
-    pub fn cycle_player_view(&mut self) {
-        if self.showing_ytm() {
-            self.ytm.expanded = true;
-            self.config.ytm_player_view = true;
-            self.view_mode = Self::configured_view(&self.config);
-            self.hitboxes.invalidate();
-            self.persist_config();
-            return;
-        }
-        self.set_player_view(self.view_mode.next());
-    }
-
-    pub fn show_split(&mut self) {
-        if self.view_mode != PlayerView::Split && !self.showing_ytm() {
-            self.set_player_view(PlayerView::Split);
-        }
-    }
-
-    fn set_player_view(&mut self, view: PlayerView) {
-        self.view_mode = view;
-        self.config.tab_views[self.active_tab as usize] = view;
-        if let Some(layout) = view.zen_layout() {
-            self.config.zen_layout = layout;
-        }
-        self.hitboxes.invalidate();
-        self.persist_config();
-    }
-
-    pub fn close_ytm_player_view(&mut self) -> bool {
-        if self.active_tab == SourceTab::YouTube && self.ytm.expanded {
-            self.ytm.expanded = false;
-            self.config.ytm_player_view = false;
-            self.view_mode = PlayerView::Split;
-            self.hitboxes.invalidate();
-            self.persist_config();
-            true
-        } else {
-            false
-        }
-    }
-
     pub fn has_modal(&self) -> bool {
         self.show_settings
             || self.show_folder_picker
             || self.show_help
             || self.ytm.account.dialog.is_some()
             || self.sc.auth_dialog.is_some()
+    }
+
+    pub fn open_ytm_player_view(&mut self) {
+        if self.showing_ytm() {
+            self.ytm.expanded = true;
+            self.config.ytm_player_view = true;
+            self.hitboxes.invalidate();
+            self.persist_config();
+        }
+    }
+
+    pub fn close_ytm_player_view(&mut self) -> bool {
+        if self.active_tab == SourceTab::YouTube && self.ytm.expanded {
+            self.ytm.expanded = false;
+            self.config.ytm_player_view = false;
+            self.hitboxes.invalidate();
+            self.persist_config();
+            true
+        } else {
+            false
+        }
     }
 
     pub fn cycle_sort(&mut self, reverse_dir_only: bool) {
@@ -812,18 +736,9 @@ impl App {
         self.hitboxes.invalidate();
         self.active_tab = tab;
         self.config.active_tab = tab;
-        self.view_mode = Self::configured_view(&self.config);
         self.search_focused = false;
         self.persist_config();
         self.initialize_active_tab();
-    }
-
-    fn configured_view(config: &AppConfig) -> PlayerView {
-        if config.active_tab == SourceTab::YouTube && !config.ytm_player_view {
-            PlayerView::Split
-        } else {
-            config.tab_views[config.active_tab as usize]
-        }
     }
 
     fn initialize_active_tab(&mut self) {
@@ -1174,58 +1089,20 @@ mod tests {
     }
 
     #[test]
-    fn zen_hands_defaults_off_and_persists_both_toggle_states() {
-        let config: AppConfig = serde_json::from_str(r#"{"glyph_palette":"HalfBlock"}"#).unwrap();
-        assert!(!config.zen_hands);
-        assert_eq!(config.glyph_palette, GlyphPalette::HalfBlock);
-        let file = TestConfigFile::create(&config);
-        let (mut app, _, _) = App::for_test(config);
-        app.test_config = ConfigTestTarget::File(file.0.clone());
-        app.view_mode = PlayerView::CoverOnly;
-        app.toggle_zen_hands();
-        let saved = file.read();
-        assert!(saved.zen_hands);
-        assert_eq!(saved.glyph_palette, GlyphPalette::HalfBlock);
-        let (restored, _, _) = App::for_test(saved);
-        assert!(restored.zen_hands);
-        app.toggle_zen_hands();
-        assert!(!file.read().zen_hands);
-    }
-
-    #[test]
-    fn app_restores_folder_source_layout_and_cover_preferences_from_disk() {
-        let config: AppConfig = serde_json::from_str(r#"{"glyph_palette":"HalfBlock"}"#).unwrap();
+    fn app_restores_folder_and_local_view_from_disk() {
+        let config = AppConfig::default();
         let file = TestConfigFile::create(&config);
         let library = crate::core::library::tests::TestLibrary::new();
         let (mut app, _, _) = App::for_test(config);
         app.test_config = ConfigTestTarget::File(file.0.clone());
         app.set_library_folder(library.0.clone());
         app.switch_local_view(local::LocalView::Artists);
-        app.cycle_player_view();
-        app.switch_tab(SourceTab::YouTube);
-        app.cycle_player_view();
-        app.cycle_player_view();
-        app.cycle_cover_mode();
-        app.cycle_glyph_palette();
-        app.ytm_account_action(ytm_account::AccountAction::Save);
 
         let saved = file.read();
         assert_eq!(saved.library_roots, normalize_roots(&[&library.0]).unwrap());
-        assert!(saved.ytm_save_session);
-        let (mut restored, _, _) = App::for_test(saved);
-        assert_eq!(restored.active_tab, SourceTab::YouTube);
-        assert!(!restored.showing_ytm());
-        assert_eq!(restored.view_mode, PlayerView::CoverOnly);
-        assert_eq!(
-            restored.config.cover_mode,
-            crate::core::types::CoverMode::Spin3D
-        );
-        assert_eq!(restored.config.glyph_palette, GlyphPalette::Pixel);
-        restored.switch_tab(SourceTab::Local);
-        assert_eq!(restored.view_mode, PlayerView::CoverOnly);
+        let (restored, _, _) = App::for_test(saved);
+        assert_eq!(restored.active_tab, SourceTab::Local);
         assert_eq!(restored.local.view, local::LocalView::Artists);
-        app.ytm_account_action(ytm_account::AccountAction::Save);
-        assert!(!file.read().ytm_save_session);
     }
 
     #[test]

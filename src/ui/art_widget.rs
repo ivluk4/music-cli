@@ -1,5 +1,5 @@
 use crate::core::art::{AsciiFrame, Rgb};
-use crate::core::fft::{AnalysisFrame, NUM_BANDS};
+use crate::core::fft::{AnalysisFrame, WAVE_POINTS};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -30,82 +30,84 @@ impl Widget for AsciiFrameWidget<'_> {
     }
 }
 
-pub struct FullscreenTowersWidget<'a> {
+pub struct WaveformWidget<'a> {
     pub analysis: &'a AnalysisFrame,
     pub accent1: Rgb,
     pub accent2: Rgb,
+    pub active: bool,
 }
 
-impl Widget for FullscreenTowersWidget<'_> {
+impl Widget for WaveformWidget<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        const BLOCKS: [char; 9] = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+        const BRAILLE_BITS: [[u8; 4]; 2] = [
+            [0x01, 0x02, 0x04, 0x40],
+            [0x08, 0x10, 0x20, 0x80],
+        ];
         let w = area.width as usize;
         let h = area.height as usize;
-        if w == 0 || h == 0 {
+        if w < 4 || h < 2 {
             return;
         }
 
-        let (bar_w, gap) = if w >= NUM_BANDS * 4 {
-            (3usize, 1usize)
-        } else if w >= NUM_BANDS * 3 {
-            (2usize, 1usize)
-        } else if w >= NUM_BANDS * 2 {
-            (1usize, 1usize)
-        } else {
-            (1usize, 0usize)
-        };
-        let stride = bar_w + gap;
-        let count = (w / stride).min(NUM_BANDS).max(1);
-        let used_w = count * stride - gap;
-        let start_x = area.x + ((w.saturating_sub(used_w)) / 2) as u16;
+        let sub_w = w * 2;
+        let sub_h = h * 4;
+        let mid_y = (sub_h - 1) as f32 * 0.5;
+        let max_amp = (sub_h as f32 * 0.45).max(1.0);
 
-        for i in 0..count {
-            let range = i * NUM_BANDS / count..(i + 1) * NUM_BANDS / count;
-            let level = self.analysis.bands[range.clone()]
-                .iter()
-                .copied()
-                .fold(0.0, f32::max)
-                .min(1.0);
-            let peak = self.analysis.peaks[range]
-                .iter()
-                .copied()
-                .fold(0.0, f32::max)
-                .min(1.0);
-            let x0 = start_x + (i * stride) as u16;
+        let mut grid = vec![0u8; w * h];
+        let mut prev_range: Option<(usize, usize)> = None;
 
-            let total_eighths = (level * (h * 8) as f32).round() as usize;
-            let peak_row_from_bottom = ((peak * h as f32).floor() as usize).min(h - 1);
+        for sx in 0..sub_w {
+            let (y_lo, y_hi) = if self.active {
+                let pos = sx as f32 * (WAVE_POINTS - 1) as f32 / (sub_w - 1).max(1) as f32;
+                let idx0 = (pos.floor() as usize).min(WAVE_POINTS - 1);
+                let idx1 = (idx0 + 1).min(WAVE_POINTS - 1);
+                let frac = pos - idx0 as f32;
+                let (mn0, mx0) = self.analysis.wave[idx0];
+                let (mn1, mx1) = self.analysis.wave[idx1];
+                let mn = ((mn0 + (mn1 - mn0) * frac) * 1.15).clamp(-1.0, 1.0);
+                let mx = ((mx0 + (mx1 - mx0) * frac) * 1.15).clamp(-1.0, 1.0);
+                let y_top = (mid_y - mx * max_amp).round().clamp(0.0, (sub_h - 1) as f32) as usize;
+                let y_bot = (mid_y - mn * max_amp).round().clamp(0.0, (sub_h - 1) as f32) as usize;
+                (y_top.min(y_bot), y_top.max(y_bot))
+            } else {
+                let y = mid_y.round() as usize;
+                (y, y)
+            };
 
-            let t_x = i as f32 / count.max(1) as f32;
-            let base_col = lerp_rgb(self.accent1, self.accent2, t_x);
+            let (draw_lo, draw_hi) = if let Some((p_lo, p_hi)) = prev_range {
+                (y_lo.min(p_hi), y_hi.max(p_lo))
+            } else {
+                (y_lo, y_hi)
+            };
+            prev_range = Some((y_lo, y_hi));
 
-            for r in 0..h {
-                let from_bottom = h - 1 - r;
-                let row_y = area.y + r as u16;
-                let row_eighths = total_eighths.saturating_sub(from_bottom * 8).min(8);
+            let cell_x = sx / 2;
+            let dot_x = sx % 2;
+            for sy in draw_lo..=draw_hi {
+                let cell_y = sy / 4;
+                let dot_y = sy % 4;
+                grid[cell_y * w + cell_x] |= BRAILLE_BITS[dot_x][dot_y];
+            }
+        }
 
-                if row_eighths > 0 {
-                    let t_y = from_bottom as f32 / h.max(1) as f32;
-                    let bright = 0.45 + 0.65 * t_y;
-                    let fg = Color::Rgb(
-                        (base_col.r as f32 * bright + 35.0 * t_y).min(255.0) as u8,
-                        (base_col.g as f32 * bright + 35.0 * t_y).min(255.0) as u8,
-                        (base_col.b as f32 * bright + 35.0 * t_y).min(255.0) as u8,
-                    );
-                    let ch = BLOCKS[row_eighths];
-                    for dx in 0..bar_w {
-                        if let Some(cell) = buf.cell_mut((x0 + dx as u16, row_y)) {
-                            cell.set_char(ch);
-                            cell.set_fg(fg);
-                        }
-                    }
-                } else if peak > 0.05 && from_bottom == peak_row_from_bottom {
-                    for dx in 0..bar_w {
-                        if let Some(cell) = buf.cell_mut((x0 + dx as u16, row_y)) {
-                            cell.set_char('▔');
-                            cell.set_fg(Color::Rgb(235, 242, 255));
-                        }
-                    }
+        for row in 0..h {
+            for col in 0..w {
+                let bits = grid[row * w + col];
+                if bits == 0 {
+                    continue;
+                }
+                let ch = char::from_u32(0x2800 + bits as u32).unwrap_or(' ');
+                let fg = if self.active {
+                    let t = col as f32 / w.saturating_sub(1).max(1) as f32;
+                    let c = lerp_rgb(self.accent1, self.accent2, t);
+                    Color::Rgb(c.r, c.g, c.b)
+                } else {
+                    Color::Rgb(56, 66, 84)
+                };
+                if let Some(cell) = buf.cell_mut((area.x + col as u16, area.y + row as u16)) {
+                    cell.set_char(ch);
+                    cell.set_fg(fg);
                 }
             }
         }

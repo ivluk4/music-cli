@@ -1,10 +1,7 @@
 use crate::app::App;
-use crate::core::types::{CoverMode, GlyphPalette, TransportState, format_time_ms};
-use crate::ui::art_widget::AsciiFrameWidget;
-use crate::ui::cover_pane::request_cover;
+use crate::core::types::{GlyphPalette, TransportState, format_time_ms};
 use crate::ui::hitboxes::HitAction;
 use crate::ui::icons::{cells, fit_cells};
-use crate::ui::terminal_graphics::Surface;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -29,51 +26,16 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     ])
     .split(rows[1]);
     let muted = Style::new().fg(Color::Rgb(153, 165, 187));
-    let show_cover = app.config.glyph_palette == GlyphPalette::Pixel
-        && app.current_track().is_some()
-        && cols[0].width == 4
-        && rows[0].height == 1;
-    let divider = if show_cover {
-        Rect::new(rows[0].x + 4, rows[0].y, rows[0].width - 4, rows[0].height)
-    } else {
-        rows[0]
-    };
     frame.render_widget(
-        Paragraph::new(
-            app.hd_fallback()
-                .unwrap_or_else(|| "─".repeat(usize::from(divider.width))),
-        )
-        .style(Style::new().fg(Color::Rgb(56, 64, 82))),
-        divider,
+        Paragraph::new("─".repeat(usize::from(rows[0].width)))
+            .style(Style::new().fg(Color::Rgb(56, 64, 82))),
+        rows[0],
     );
-    if show_cover {
-        let rect = cols[0].union(Rect {
-            width: cols[0].width,
-            ..rows[0]
-        });
-        if !request_cover(app, rect, Surface::Compact, CoverMode::StaticGlow) {
-            app.cover.render(
-                rect.width.into(),
-                rect.height.into(),
-                CoverMode::StaticGlow,
-                app.graphics.caps().effective(app.requested_palette()),
-                0.0,
-                None,
-            );
-            frame.render_widget(
-                AsciiFrameWidget {
-                    frame: &app.cover.frame,
-                },
-                rect,
-            );
-        }
-    } else {
-        frame.render_widget(
-            Paragraph::new(" ♪ ")
-                .style(Style::new().fg(Color::LightRed).bg(Color::Rgb(65, 34, 50))),
-            cols[0],
-        );
-    }
+    frame.render_widget(
+        Paragraph::new(" ♪ ")
+            .style(Style::new().fg(Color::LightRed).bg(Color::Rgb(65, 34, 50))),
+        cols[0],
+    );
     let label = app.current_track().map_or_else(
         || "No active track".to_owned(),
         |track| format!("{} · {}", track.title, track.artist),
@@ -97,7 +59,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
             &format!(" ♪ {:>3}%", (app.config.volume * 100.0).round()),
             HitAction::Volume,
         ),
-        (cols[6], " Player ↗ ", HitAction::PlayerView),
+        (cols[6], " Player ↗ ", HitAction::YtmPlayerView),
     ] {
         frame.render_widget(Paragraph::new(label).style(muted), rect);
         app.hitboxes.add(rect, action);
@@ -166,7 +128,7 @@ mod tests {
                     HitAction::PlayPause,
                     HitAction::Next,
                     HitAction::Volume,
-                    HitAction::PlayerView,
+                    HitAction::YtmPlayerView,
                 ] {
                     assert_eq!(app.hitboxes.target(&action).unwrap().rect.y, height - 2);
                 }

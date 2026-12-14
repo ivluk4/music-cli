@@ -19,7 +19,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         .constraints([
             Constraint::Length(1), // Search + Sort
             Constraint::Length(1), // Thin divider
-            Constraint::Min(3),    // Track / YouTube / SoundCloud list
+            Constraint::Min(3),    // Track list
         ])
         .split(area);
 
@@ -41,12 +41,12 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
 fn draw_search_and_sort(frame: &mut Frame, app: &mut App, area: Rect) {
     let right_hint = match app.active_tab {
         SourceTab::Local => format!(
-            "sort: {} {}",
+            "Sort: {} {}",
             app.config.sort_field.label().to_lowercase(),
             app.config.sort_dir.arrow()
         ),
         SourceTab::YouTube => unreachable!(),
-        SourceTab::SoundCloud => "L: sign in · F1-F3 · enter".to_string(),
+        SourceTab::SoundCloud => "L: Sign in · F1-F3".to_string(),
     };
     let right_w = cells(&right_hint).saturating_add(1);
 
@@ -61,9 +61,9 @@ fn draw_search_and_sort(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     let placeholder = match app.active_tab {
-        SourceTab::Local => "/ filter list...",
-        SourceTab::YouTube => "/ search youtube or paste link + enter...",
-        SourceTab::SoundCloud => "/ search SoundCloud or paste link + enter...",
+        SourceTab::Local => "/ Filter list...",
+        SourceTab::YouTube => "/ Search YouTube or paste link + Enter...",
+        SourceTab::SoundCloud => "/ Search SoundCloud or paste link + Enter...",
     };
 
     let field = app.search_field();

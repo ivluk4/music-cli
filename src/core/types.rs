@@ -397,9 +397,9 @@ impl SourceTab {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum CoverMode {
-    #[default]
     Disc,
     Spin3D,
+    #[default]
     StaticGlow,
 }
 
@@ -423,21 +423,13 @@ impl CoverMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum GlyphPalette {
-    #[default]
     Ascii,
     HalfBlock,
+    #[default]
     Pixel,
 }
 
 impl GlyphPalette {
-    pub fn next(self) -> Self {
-        match self {
-            Self::Ascii => Self::HalfBlock,
-            Self::HalfBlock => Self::Pixel,
-            Self::Pixel => Self::Ascii,
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             Self::Ascii => "ascii",
@@ -453,76 +445,6 @@ impl GlyphPalette {
             Self::Pixel => "HD",
         }
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum VisualizerMode {
-    #[default]
-    Bars,
-    #[serde(alias = "Orbit")]
-    Perimeter,
-    Off,
-}
-
-impl VisualizerMode {
-    pub fn next(self) -> Self {
-        match self {
-            Self::Perimeter => Self::Bars,
-            Self::Bars => Self::Off,
-            Self::Off => Self::Perimeter,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Bars => "Bars",
-            Self::Perimeter => "Around cover",
-            Self::Off => "Off",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum PlayerView {
-    #[default]
-    Split,
-    #[serde(alias = "CoverLyrics", alias = "SideLyrics")]
-    CoverOnly,
-}
-
-impl PlayerView {
-    pub fn is_centered_zen(self) -> bool {
-        matches!(self, Self::CoverOnly)
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::Split => Self::CoverOnly,
-            Self::CoverOnly => Self::Split,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Split => "Player & list",
-            Self::CoverOnly => "Cover only",
-        }
-    }
-
-    pub fn zen_layout(self) -> Option<ZenLayout> {
-        match self {
-            Self::Split => None,
-            Self::CoverOnly => Some(ZenLayout::CoverOnly),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub enum ZenLayout {
-    #[default]
-    #[serde(alias = "CoverLyrics", alias = "SideLyrics")]
-    CoverOnly,
-    Towers, // Legacy config value, normalized when AppConfig is deserialized.
 }
 
 pub fn format_time_ms(ms: u64) -> String {

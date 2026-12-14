@@ -439,7 +439,7 @@ fn clip(text: &str, width: u16, style: Style) -> Line<'_> {
 mod tests {
     use super::*;
     use crate::config::AppConfig;
-    use crate::core::types::{PlayerView, SourceTab};
+    use crate::core::types::SourceTab;
     use crate::core::ytm::model::{YtmPage, YtmShelf, YtmShelfStatus, track};
     use crossterm::event::{
         Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
@@ -491,8 +491,8 @@ mod tests {
                 split_tabs,
                 [
                     Rect::new(0, 0, 7, 1),
-                    Rect::new(14, 0, 9, 1),
-                    Rect::new(26, 0, 12, 1)
+                    Rect::new(10, 0, 9, 1),
+                    Rect::new(22, 0, 12, 1)
                 ]
             );
             click(&mut app, HitAction::Tab(SourceTab::SoundCloud));
@@ -523,16 +523,16 @@ mod tests {
             app.ytm.current.cards = vec![0];
             let screen = draw(&mut terminal, &mut app);
             assert_eq!(tabs(&app), split_tabs);
-            let header = terminal.backend().buffer().cell((14, 0)).unwrap();
+            let header = terminal.backend().buffer().cell((10, 0)).unwrap();
             assert!(
                 header
                     .modifier
                     .contains(Modifier::BOLD | Modifier::UNDERLINED)
             );
             for label in [
-                "1 local",
-                "2 youtube",
-                "3 soundcloud",
+                "1 Local",
+                "2 YouTube",
+                "3 SoundCloud",
                 "search…",
                 "▶ My Vibe",
                 "Track 0",
@@ -596,21 +596,11 @@ mod tests {
             assert!(app.ytm.current.wave_focused);
 
             event(&mut app, KeyCode::Tab);
-            assert_eq!(app.view_mode, PlayerView::Split);
             assert!(!app.showing_ytm());
             draw(&mut terminal, &mut app);
             assert_eq!(tabs(&app), split_tabs);
-            event(&mut app, KeyCode::Char('f'));
-            assert_eq!(app.view_mode, PlayerView::CoverOnly);
-            draw(&mut terminal, &mut app);
-            assert!(
-                app.hitboxes
-                    .target(&HitAction::Tab(SourceTab::YouTube))
-                    .is_none()
-            );
             event(&mut app, KeyCode::Char('2'));
             assert!(!app.showing_ytm());
-            assert_eq!(app.view_mode, PlayerView::CoverOnly);
             event(&mut app, KeyCode::Esc);
             assert!(app.showing_ytm());
             assert_eq!(app.ytm.current.card(), 6);

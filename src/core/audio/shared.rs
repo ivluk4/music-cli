@@ -513,12 +513,10 @@ mod tests {
     use crate::config::AppConfig;
     use crate::core::audio::BLOCK_FRAMES;
     use crate::core::fft::{AudioAnalyzer, FFT_SIZE};
-    use crate::core::types::{CoverMode, VisualizerMode};
-    use ratatui::{Terminal, backend::TestBackend};
     use ringbuf::{HeapRb, traits::Split};
 
     #[test]
-    fn ten_percent_volume_still_drives_both_visualizers() {
+    fn ten_percent_volume_still_drives_fft_analysis() {
         let (mut output, cons) = HeapRb::new(FFT_SIZE / BLOCK_FRAMES).split();
         let (analysis_prod, analysis_cons) = HeapRb::new(FFT_SIZE).split();
         let shared = Arc::new(OutputSharedState::new(0.1));
@@ -561,23 +559,6 @@ mod tests {
             .into_iter()
             .fold(0.0, f32::max);
         assert!(level > 0.1, "FFT band: {level}");
-        let mut terminal = Terminal::new(TestBackend::new(60, 28)).unwrap();
-        app.config.cover_mode = CoverMode::StaticGlow;
-        for mode in [VisualizerMode::Perimeter, VisualizerMode::Bars] {
-            app.config.visualizer_mode = mode;
-            terminal
-                .draw(|frame| crate::ui::cover_pane::draw(frame, &mut app, frame.area()))
-                .unwrap();
-            let buffer = terminal.backend().buffer();
-            let cover = crate::ui::cover_pane::layout_for(&app, buffer.area).cover;
-            assert!(
-                buffer.content().iter().enumerate().any(|(index, cell)| {
-                    let (x, y) = buffer.pos_of(index);
-                    !cover.contains((x, y).into()) && cell.symbol() != " "
-                }),
-                "{mode:?} was blank"
-            );
-        }
         let decayed = app
             .analyzer
             .update(0.5, true)

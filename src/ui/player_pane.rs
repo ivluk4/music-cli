@@ -1,6 +1,7 @@
 use crate::app::App;
+use crate::core::art::Rgb;
 use crate::core::types::{RepeatMode, TransportState, format_time_ms};
-use crate::ui::cover_pane;
+use crate::ui::art_widget::WaveformWidget;
 use crate::ui::hitboxes::HitAction;
 use crate::ui::icons::{ControlIcons, cells, fit_cells};
 use ratatui::Frame;
@@ -10,14 +11,12 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
-    let buttons = cover_pane::mode_buttons(app, "Tab:view".into());
-    let modes_height = cover_pane::mode_bar_height(&buttons, area.width);
     let spacer = u16::from(area.height >= 24);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(modes_height), // View and art controls
-            Constraint::Min(8),               // ASCII cover art (+ optional orbit rays)
+            Constraint::Length(1),            // Top breathing space
+            Constraint::Min(8),               // Audio waveform visualizer
             Constraint::Length(spacer),       // Spacer
             Constraint::Length(1),            // Artist
             Constraint::Length(1),            // Title + quality badge
@@ -31,17 +30,45 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         ])
         .split(area);
 
-    cover_pane::draw_mode_bar(frame, app, chunks[0], &buttons);
-    cover_pane::draw(frame, app, chunks[1]);
+    draw_visualizer(frame, app, chunks[1]);
     draw_track_info(frame, app, chunks[3], chunks[4]);
     draw_controls(frame, app, chunks[6], chunks[8]);
     draw_progress(frame, app, chunks[10]);
 }
 
+fn draw_visualizer(frame: &mut Frame, app: &App, area: Rect) {
+    if area.width < 8 || area.height < 4 {
+        return;
+    }
+    let analysis = app.analyzer.frame();
+    let has_signal = app.snapshot.state == TransportState::Playing
+        && (analysis.energy > 0.002
+            || analysis
+                .wave
+                .iter()
+                .any(|&(mn, mx)| mn.abs() > 0.004 || mx.abs() > 0.004));
+    let pad = u16::from(area.width >= 16) * 2;
+    let wave_area = Rect::new(
+        area.x + pad,
+        area.y,
+        area.width.saturating_sub(pad * 2),
+        area.height,
+    );
+    frame.render_widget(
+        WaveformWidget {
+            analysis,
+            accent1: Rgb::new(0, 210, 225),
+            accent2: Rgb::new(90, 140, 255),
+            active: has_signal,
+        },
+        wave_area,
+    );
+}
+
 fn draw_track_info(frame: &mut Frame, app: &App, artist_area: Rect, title_area: Rect) {
     let (artist, title, badge) = match app.current_track() {
         Some(t) => (t.artist.as_str(), t.title.as_str(), t.quality_badge()),
-        None => ("nothing playing", "pick a track on the right", String::new()),
+        None => ("Nothing playing", "Pick a track on the right", String::new()),
     };
 
     frame.render_widget(
@@ -81,13 +108,17 @@ fn draw_track_info(frame: &mut Frame, app: &App, artist_area: Rect, title_area: 
 fn draw_controls(frame: &mut Frame, app: &mut App, btn_area: Rect, aux_area: Rect) {
     let icons = ControlIcons::for_set(app.icon_set());
     let is_playing = app.snapshot.state == TransportState::Playing;
-    let play_glyph = if is_playing { "||" } else { icons.play };
+    let play_label = if is_playing {
+        "[ || ]".to_string()
+    } else {
+        format!("[ {} ]", icons.play)
+    };
 
-    // Clean borderless CLI controls, evenly spaced and centered
+    // Clean borderless transport controls with a subtle bracketed Play/Pause focal point
     let w_seek = cells("-10") + 2;
     let w_prev = cells(icons.previous) + 2;
     let w_next = cells(icons.next) + 2;
-    let w_play = cells(icons.play).max(cells("||")) + 2;
+    let w_play = cells(&play_label).max(6);
     let gap: u16 = 2;
     let total_w = 2 * w_seek + w_prev + w_play + w_next + 4 * gap;
     let left_pad = btn_area.width.saturating_sub(total_w) / 2;
@@ -115,10 +146,16 @@ fn draw_controls(frame: &mut Frame, app: &mut App, btn_area: Rect, aux_area: Rec
     app.hitboxes.add(btns[7], HitAction::Next);
     app.hitboxes.add(btns[9], HitAction::Forward10);
 
-    let normal = Style::default().fg(Color::Rgb(185, 195, 210));
-    let primary = Style::default()
-        .fg(Color::White)
-        .add_modifier(Modifier::BOLD);
+    let normal = Style::default().fg(Color::Rgb(195, 205, 222));
+    let primary = if is_playing {
+        Style::default()
+            .fg(Color::Cyan)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default()
+            .fg(Color::White)
+            .add_modifier(Modifier::BOLD)
+    };
 
     frame.render_widget(
         Paragraph::new("-10")
@@ -133,7 +170,7 @@ fn draw_controls(frame: &mut Frame, app: &mut App, btn_area: Rect, aux_area: Rec
         btns[3],
     );
     frame.render_widget(
-        Paragraph::new(play_glyph)
+        Paragraph::new(play_label)
             .style(primary)
             .alignment(Alignment::Center),
         btns[5],
@@ -154,19 +191,37 @@ fn draw_controls(frame: &mut Frame, app: &mut App, btn_area: Rect, aux_area: Rec
     draw_aux_controls(frame, app, aux_area, &icons);
 }
 
-const AUX_GAP: u16 = 2;
-
-pub fn aux_controls_width(icons: &ControlIcons) -> u16 {
-    icons.aux_widths().into_iter().sum::<u16>() + 2 * AUX_GAP
-}
+const AUX_GAP: u16 = 3;
 
 pub fn draw_aux_controls(frame: &mut Frame, app: &mut App, aux_area: Rect, icons: &ControlIcons) {
-    let aux_total = aux_controls_width(icons);
-    if aux_area.width < aux_total || aux_area.height == 0 {
+    if aux_area.height == 0 {
         return;
     }
     let vol_pct = (app.config.volume.clamp(0.0, 1.0) * 100.0).round() as u32;
-    let [shuf_w, rep_w, vol_w] = icons.aux_widths();
+    let vol_label = icons.volume(vol_pct);
+    let verbose = aux_area.width >= 30;
+    let shuf_label = if verbose {
+        format!("{} Shuf", icons.shuffle(app.config.shuffle))
+    } else {
+        icons.shuffle(app.config.shuffle).to_string()
+    };
+    let rep_label = if verbose {
+        match app.config.repeat {
+            RepeatMode::Off => format!("{} Rep", icons.repeat(RepeatMode::Off)),
+            RepeatMode::All => format!("{} All", icons.repeat(RepeatMode::All)),
+            RepeatMode::One => format!("{} One", icons.repeat(RepeatMode::One)),
+        }
+    } else {
+        icons.repeat(app.config.repeat).to_string()
+    };
+
+    let shuf_w = cells(&shuf_label);
+    let rep_w = cells(&rep_label);
+    let vol_w = cells(&vol_label);
+    let aux_total = shuf_w + rep_w + vol_w + 2 * AUX_GAP;
+    if aux_area.width < aux_total {
+        return;
+    }
     let aux_pad = aux_area.width.saturating_sub(aux_total) / 2;
 
     let aux = Layout::default()
@@ -186,7 +241,7 @@ pub fn draw_aux_controls(frame: &mut Frame, app: &mut App, aux_area: Rect, icons
     app.hitboxes.add(aux[3], HitAction::Repeat);
     app.hitboxes.add(aux[5], HitAction::Volume);
 
-    let dim = Style::default().fg(Color::Rgb(85, 92, 108));
+    let dim = Style::default().fg(Color::Rgb(115, 125, 145));
     let active = Style::default()
         .fg(Color::Cyan)
         .add_modifier(Modifier::BOLD);
@@ -199,20 +254,20 @@ pub fn draw_aux_controls(frame: &mut Frame, app: &mut App, aux_area: Rect, icons
     };
 
     frame.render_widget(
-        Paragraph::new(icons.shuffle(app.config.shuffle))
+        Paragraph::new(shuf_label)
             .style(shuf_style)
             .alignment(Alignment::Center),
         aux[1],
     );
     frame.render_widget(
-        Paragraph::new(icons.repeat(app.config.repeat))
+        Paragraph::new(rep_label)
             .style(rep_style)
             .alignment(Alignment::Center),
         aux[3],
     );
     frame.render_widget(
-        Paragraph::new(icons.volume(vol_pct))
-            .style(Style::default().fg(Color::Rgb(150, 160, 178)))
+        Paragraph::new(vol_label)
+            .style(Style::default().fg(Color::Rgb(175, 185, 204)))
             .alignment(Alignment::Center),
         aux[5],
     );
@@ -237,7 +292,7 @@ fn draw_progress(frame: &mut Frame, app: &mut App, area: Rect) {
 
     app.hitboxes.add(chunks[1], HitAction::Progress);
 
-    let time_style = Style::default().fg(Color::Rgb(125, 135, 152));
+    let time_style = Style::default().fg(Color::Rgb(175, 185, 204));
     frame.render_widget(Paragraph::new(left_txt).style(time_style), chunks[0]);
     frame.render_widget(Paragraph::new(right_txt).style(time_style), chunks[2]);
 
@@ -255,11 +310,11 @@ fn draw_progress(frame: &mut Frame, app: &mut App, area: Rect) {
     let rest = "─".repeat(bar_w.saturating_sub(knob + 1));
 
     let line = Line::from(vec![
-        Span::styled(filled, Style::default().fg(Color::White)),
+        Span::styled(filled, Style::default().fg(Color::Cyan)),
         Span::styled(
             "●",
             Style::default()
-                .fg(Color::Cyan)
+                .fg(Color::White)
                 .add_modifier(Modifier::BOLD),
         ),
         Span::styled(rest, Style::default().fg(Color::Rgb(55, 62, 76))),

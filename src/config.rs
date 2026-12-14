@@ -5,8 +5,7 @@ use crate::core::library::{
     AudioProbe, dir_contains_audio, is_supported_audio, real_directory, regular_file,
 };
 use crate::core::types::{
-    CoverMode, GlyphPalette, IconSet, OutputMode, PlayerView, RepeatMode, SortDir, SortField,
-    SourceTab, VisualizerMode, ZenLayout,
+    IconSet, OutputMode, RepeatMode, SortDir, SortField, SourceTab,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -28,15 +27,9 @@ pub struct AppConfig {
     pub compatibility_mode: bool,
     pub sort_field: SortField,
     pub sort_dir: SortDir,
-    pub cover_mode: CoverMode,
-    pub glyph_palette: GlyphPalette,
-    pub visualizer_mode: VisualizerMode,
-    pub zen_layout: ZenLayout,
     pub active_tab: SourceTab,
-    pub tab_views: [PlayerView; SourceTab::COUNT],
     pub local_view: LocalView,
     pub ytm_player_view: bool,
-    pub zen_hands: bool,
     pub transition_particles: bool,
     pub audio_device: Option<String>,
     pub output_mode: OutputMode,
@@ -87,14 +80,9 @@ impl<'de> Deserialize<'de> for AppConfig {
             compatibility_mode,
             sort_field,
             sort_dir,
-            cover_mode,
-            glyph_palette,
-            visualizer_mode,
-            zen_layout,
             active_tab,
             local_view,
             ytm_player_view,
-            zen_hands,
             transition_particles,
             audio_device,
             output_mode,
@@ -106,18 +94,7 @@ impl<'de> Deserialize<'de> for AppConfig {
             hotkey_previous,
             tray_enabled,
         );
-        if let Some(serde_json::Value::Array(views)) = fields.remove("tab_views") {
-            for (saved, value) in config.tab_views.iter_mut().zip(views) {
-                if let Ok(view) = serde_json::from_value(value) {
-                    *saved = view;
-                }
-            }
-        }
         config.extra = fields;
-        if config.zen_layout == ZenLayout::Towers {
-            config.zen_layout = ZenLayout::CoverOnly;
-            config.visualizer_mode = VisualizerMode::Bars;
-        }
         Ok(config)
     }
 }
@@ -134,15 +111,9 @@ impl Default for AppConfig {
             compatibility_mode: false,
             sort_field: SortField::Artist,
             sort_dir: SortDir::Asc,
-            cover_mode: CoverMode::Disc,
-            glyph_palette: GlyphPalette::Ascii,
-            visualizer_mode: VisualizerMode::Bars,
-            zen_layout: ZenLayout::CoverOnly,
             active_tab: SourceTab::Local,
-            tab_views: [PlayerView::Split; SourceTab::COUNT],
             local_view: LocalView::Tracks,
             ytm_player_view: false,
-            zen_hands: false,
             transition_particles: true,
             audio_device: None,
             output_mode: OutputMode::Shared,
@@ -294,28 +265,15 @@ fn merge_config_changes(saved: &mut AppConfig, previous: &AppConfig, current: &A
         compatibility_mode,
         sort_field,
         sort_dir,
-        cover_mode,
-        glyph_palette,
-        visualizer_mode,
-        zen_layout,
         active_tab,
         local_view,
         ytm_player_view,
-        zen_hands,
         transition_particles,
         ytm_save_session,
         equalizer.enabled,
         equalizer.preset,
         equalizer.custom_gains,
     );
-    for (index, view) in saved.tab_views.iter_mut().enumerate() {
-        if previous.tab_views[index] != current.tab_views[index]
-            && *view != current.tab_views[index]
-        {
-            *view = current.tab_views[index];
-            dirty = true;
-        }
-    }
     let current_output = (&current.audio_device, current.output_mode);
     let previous_output = (&previous.audio_device, previous.output_mode);
     if previous_output != current_output
@@ -709,21 +667,14 @@ mod tests {
         let config: AppConfig = serde_json::from_str(
             r#"{
                 "music_dir": "My Music", "cover_mode": "FutureMode", "glyph_palette": "Pixel",
-                "volume": null, "active_tab": "YouTube", "ytm_save_session": true,
+                "volume": null, "active_tab": "YouTube",
                 "tab_views": ["CoverOnly", "FutureView"], "future_setting": {"enabled": true}
             }"#,
         )
         .unwrap();
         assert_eq!(config.library_roots, [PathBuf::from("My Music")]);
-        assert_eq!(config.cover_mode, CoverMode::Disc);
-        assert_eq!(config.glyph_palette, GlyphPalette::Pixel);
         assert_eq!(config.volume, 0.85);
         assert_eq!(config.active_tab, SourceTab::YouTube);
-        assert!(config.ytm_save_session);
-        assert_eq!(
-            config.tab_views,
-            [PlayerView::CoverOnly, PlayerView::Split, PlayerView::Split]
-        );
         let serialized = serde_json::to_value(&config).unwrap();
         assert_eq!(serialized["future_setting"]["enabled"], true);
         assert!(serialized.get("music_dir").is_none());
@@ -760,9 +711,9 @@ mod tests {
         let path = dir.0.join("fresh").join("config.json");
         let baseline = AppConfig::default();
         let mut current = baseline.clone();
-        current.ytm_save_session = true;
+        current.shuffle = true;
         write_config_changes(&path, &baseline, &current).unwrap();
-        assert!(read_config(&path).unwrap().ytm_save_session);
+        assert!(read_config(&path).unwrap().shuffle);
         let invalid = br#"{"access_token":"fixture-private-value""#;
         fs::write(&path, invalid).unwrap();
         let error = write_config_changes(&path, &baseline, &current).unwrap_err();
@@ -888,31 +839,5 @@ mod phase_two_tests {
         assert_eq!(saved.audio_device.as_deref(), Some("New"));
         assert_eq!(saved.output_mode, OutputMode::Shared);
         assert_eq!(saved.volume, 0.6);
-    }
-
-    #[test]
-    fn orbit_and_towers_migrate_and_serialize_to_current_values() {
-        let orbit: AppConfig =
-            serde_json::from_str(r#"{"visualizer_mode":"Orbit","zen_layout":"SideLyrics"}"#)
-                .unwrap();
-        assert_eq!(orbit.visualizer_mode, VisualizerMode::Perimeter);
-        assert_eq!(orbit.zen_layout, ZenLayout::CoverOnly);
-        assert_eq!(
-            serde_json::to_value(&orbit).unwrap()["visualizer_mode"],
-            "Perimeter"
-        );
-
-        for legacy_eq in ["Orbit", "Bars", "Off"] {
-            let raw = format!(
-                r#"{{"visualizer_mode":"{legacy_eq}","zen_layout":"Towers","future_setting":7}}"#
-            );
-            let migrated: AppConfig = serde_json::from_str(&raw).unwrap();
-            assert_eq!(migrated.zen_layout, ZenLayout::CoverOnly);
-            assert_eq!(migrated.visualizer_mode, VisualizerMode::Bars);
-            let serialized = serde_json::to_value(&migrated).unwrap();
-            assert_eq!(serialized["zen_layout"], "CoverOnly");
-            assert_eq!(serialized["visualizer_mode"], "Bars");
-            assert_eq!(serialized["future_setting"], 7);
-        }
     }
 }

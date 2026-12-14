@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::app::local::LocalView;
 use crate::core::media_controls::Command;
-use crate::core::types::{PlayerView, SourceTab};
+use crate::core::types::SourceTab;
 use crate::core::ytm::model::BrowseTarget;
 use crate::ui::hitboxes::HitAction;
 use crate::ui::settings::{self, SettingsAction};
@@ -204,9 +204,9 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
-    if app.active_tab == SourceTab::Local && app.view_mode == PlayerView::Split {
+    if app.active_tab == SourceTab::Local {
         match code {
-            KeyCode::F(n @ 1..=4) => {
+            KeyCode::F(n @ 1..=2) => {
                 app.switch_local_view(LocalView::ALL[usize::from(n - 1)]);
                 return;
             }
@@ -219,7 +219,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
     }
 
     if app.active_tab == SourceTab::YouTube
-        && app.view_mode == PlayerView::Split
+        && !app.ytm.expanded
         && let KeyCode::F(n @ 1..=4) = code
     {
         let sections = [
@@ -232,7 +232,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         return;
     }
 
-    if app.active_tab == SourceTab::SoundCloud && app.view_mode == PlayerView::Split {
+    if app.active_tab == SourceTab::SoundCloud {
         match code {
             KeyCode::F(n @ 1..=3) => {
                 app.set_sc_section(crate::core::sc::model::ScSection::ALL[usize::from(n - 1)]);
@@ -263,16 +263,13 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         }
         KeyCode::Char('o') | KeyCode::Char('O') => app.open_settings(),
         KeyCode::Char('/' | '.') => {
-            app.show_split();
             app.search_focused = true;
         }
         KeyCode::Esc => {
             if app.close_ytm_player_view() {
                 return;
             }
-            if app.view_mode != PlayerView::Split {
-                app.show_split();
-            } else if app.active_tab == SourceTab::SoundCloud
+            if app.active_tab == SourceTab::SoundCloud
                 && app.sc.section == crate::core::sc::model::ScSection::Playlists
                 && app.sc.open_playlist.is_some()
             {
@@ -282,32 +279,16 @@ fn handle_key(app: &mut App, key: KeyEvent) {
                 refresh_local_search(app);
             }
         }
-        KeyCode::Tab | KeyCode::Char('f') | KeyCode::Char('F') => app.cycle_player_view(),
+        KeyCode::Tab | KeyCode::Char('f') | KeyCode::Char('F') => app.open_ytm_player_view(),
         KeyCode::Char(' ') => app.toggle_pause(),
-        KeyCode::Enter => {
-            if app.view_mode == PlayerView::Split {
-                app.play_current_tab_selection();
-            }
-        }
-        KeyCode::Backspace => {
-            if app.view_mode == PlayerView::Split {
-                match app.active_tab {
-                    SourceTab::Local => app.go_up_local(),
-                    SourceTab::YouTube => app.ytm_back(),
-                    SourceTab::SoundCloud => app.sc_back(),
-                }
-            }
-        }
-        KeyCode::Down | KeyCode::Char('j' | 'J') => {
-            if app.view_mode == PlayerView::Split {
-                app.move_active_list(1);
-            }
-        }
-        KeyCode::Up | KeyCode::Char('k' | 'K') => {
-            if app.view_mode == PlayerView::Split {
-                app.move_active_list(-1);
-            }
-        }
+        KeyCode::Enter => app.play_current_tab_selection(),
+        KeyCode::Backspace => match app.active_tab {
+            SourceTab::Local => app.go_up_local(),
+            SourceTab::YouTube => app.ytm_back(),
+            SourceTab::SoundCloud => app.sc_back(),
+        },
+        KeyCode::Down | KeyCode::Char('j' | 'J') => app.move_active_list(1),
+        KeyCode::Up | KeyCode::Char('k' | 'K') => app.move_active_list(-1),
         KeyCode::PageDown => app.move_active_list(15),
         KeyCode::PageUp => app.move_active_list(-15),
         KeyCode::Home => {
@@ -334,7 +315,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Right => {
             if key.modifiers.contains(KeyModifiers::SHIFT) {
                 app.next_track();
-            } else if app.active_tab == SourceTab::YouTube && app.view_mode == PlayerView::Split {
+            } else if app.showing_ytm() {
                 app.ytm_move_grid(1, 0);
             } else {
                 app.seek_relative_ms(10_000);
@@ -343,7 +324,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Left => {
             if key.modifiers.contains(KeyModifiers::SHIFT) {
                 app.prev_track();
-            } else if app.active_tab == SourceTab::YouTube && app.view_mode == PlayerView::Split {
+            } else if app.showing_ytm() {
                 app.ytm_move_grid(-1, 0);
             } else {
                 app.seek_relative_ms(-10_000);
@@ -355,15 +336,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
         KeyCode::Char('-' | '[' | '{') => app.adjust_volume(-0.05),
         KeyCode::Char('z') | KeyCode::Char('Z') => app.toggle_shuffle(),
         KeyCode::Char('r') | KeyCode::Char('R') => app.cycle_repeat(),
-        KeyCode::Char('v') | KeyCode::Char('V') => app.cycle_cover_mode(),
-        KeyCode::Char('g') | KeyCode::Char('G') => app.cycle_glyph_palette(),
-        KeyCode::Char('h' | 'H') => app.toggle_zen_hands(),
-        KeyCode::Char('e') | KeyCode::Char('E') => app.cycle_visualizer_mode(),
-        KeyCode::Char('m' | 'M')
-            if app.active_tab == SourceTab::YouTube && app.view_mode == PlayerView::Split =>
-        {
-            app.ytm_start_mix()
-        }
+        KeyCode::Char('m' | 'M') if app.showing_ytm() => app.ytm_start_mix(),
         KeyCode::Char('d') | KeyCode::Char('D') => app.download_selected_yt(),
         KeyCode::Char('i') | KeyCode::Char('I') => {
             if app.active_tab == SourceTab::YouTube && !app.ytm.capabilities.helper {
@@ -452,11 +425,6 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent) {
             HitAction::Forward10 => app.seek_relative_ms(10_000),
             HitAction::Shuffle => app.toggle_shuffle(),
             HitAction::Repeat => app.cycle_repeat(),
-            HitAction::CoverMode => app.cycle_cover_mode(),
-            HitAction::GlyphMode => app.cycle_glyph_palette(),
-            HitAction::ToggleZenHands => app.toggle_zen_hands(),
-            HitAction::Visualizer => app.cycle_visualizer_mode(),
-            HitAction::PlayerView => app.cycle_player_view(),
             HitAction::Progress => {
                 if let Some(duration) = app.snapshot.duration_ms {
                     let relative =
@@ -471,6 +439,7 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent) {
             HitAction::PlayFolder => app.play_local_folder(),
             HitAction::Search => app.search_focused = true,
             HitAction::YtmWave => app.ytm_play_wave(),
+            HitAction::YtmPlayerView => app.open_ytm_player_view(),
             HitAction::YtmCollections => app.open_ytm_collections(),
             HitAction::YtmOpenSettings => app.open_settings(),
             HitAction::YtmGuestSearch => app.retry_ytm_search_as_guest(),
@@ -520,9 +489,6 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent) {
 mod tests {
     use super::*;
     use crate::config::AppConfig;
-    use crate::core::types::VisualizerMode;
-    use ratatui::Terminal;
-    use ratatui::backend::TestBackend;
 
     fn press(app: &mut App, code: KeyCode) {
         handle_event(app, Event::Key(KeyEvent::new(code, KeyModifiers::NONE)));
@@ -583,55 +549,12 @@ mod tests {
     }
 
     #[test]
-    fn source_switch_restores_the_youtube_browser_or_player_view() {
+    fn repeated_source_keys_keep_the_current_list_and_search() {
         let (mut app, _, _) = App::for_test(AppConfig::default());
-        press(&mut app, KeyCode::Tab);
-        assert_eq!(app.view_mode, PlayerView::CoverOnly);
-
-        press(&mut app, KeyCode::Char('2'));
-        assert!(app.showing_ytm());
-        press(&mut app, KeyCode::Tab);
-        assert!(!app.showing_ytm());
-        assert_eq!(app.view_mode, PlayerView::Split);
-
-        press(&mut app, KeyCode::Char('1'));
-        assert_eq!(app.view_mode, PlayerView::CoverOnly);
-        press(&mut app, KeyCode::Char('2'));
-        assert!(!app.showing_ytm());
-        assert_eq!(app.view_mode, PlayerView::Split);
-
-        press(&mut app, KeyCode::Tab);
-        press(&mut app, KeyCode::Char('3'));
-        assert_eq!(app.view_mode, PlayerView::Split);
-        press(&mut app, KeyCode::Char('2'));
-        assert_eq!(app.view_mode, PlayerView::CoverOnly);
-
-        press(&mut app, KeyCode::Char('2'));
-        assert!(!app.showing_ytm());
-        assert_eq!(app.view_mode, PlayerView::CoverOnly);
-        press(&mut app, KeyCode::Esc);
-        assert!(app.showing_ytm());
-        press(&mut app, KeyCode::Tab);
-        assert_eq!(app.view_mode, PlayerView::CoverOnly);
-    }
-
-    #[test]
-    fn repeated_source_keys_keep_the_current_list_search_and_layout() {
-        let (mut app, _, _) = App::for_test(AppConfig::default());
-        for (key, tab) in [
-            ('1', SourceTab::Local),
-            ('2', SourceTab::YouTube),
-            ('3', SourceTab::SoundCloud),
-        ] {
+        for (key, tab) in [('1', SourceTab::Local)] {
             press(&mut app, KeyCode::Char(key));
-            press(&mut app, KeyCode::Tab);
-            if tab == SourceTab::YouTube {
-                press(&mut app, KeyCode::Tab);
-            }
             app.search_field_mut().set("fixture search");
             app.selected_idx = 7;
-            app.ytm.current.grid_scroll = 3;
-            app.sc.selected = 5;
             for kind in [KeyEventKind::Press, KeyEventKind::Repeat] {
                 handle_event(
                     &mut app,
@@ -643,11 +566,8 @@ mod tests {
                 );
             }
             assert_eq!(app.active_tab, tab);
-            assert_eq!(app.view_mode, PlayerView::CoverOnly);
             assert_eq!(app.search_field().as_str(), "fixture search");
             assert_eq!(app.selected_idx, 7);
-            assert_eq!(app.ytm.current.grid_scroll, 3);
-            assert_eq!(app.sc.selected, 5);
             app.search_focused = true;
             app.switch_tab(tab);
             assert!(app.search_focused);
@@ -656,72 +576,25 @@ mod tests {
     }
 
     #[test]
-    fn tab_f_and_click_follow_the_same_view_cycle() {
+    fn unused_keys_have_no_action() {
         let (mut app, _commands, _events) = App::for_test(AppConfig::default());
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let moves = [
-            (KeyCode::Tab, PlayerView::CoverOnly),
-            (KeyCode::Char('f'), PlayerView::Split),
-            (KeyCode::Char('F'), PlayerView::CoverOnly),
-            (KeyCode::Tab, PlayerView::Split),
-        ];
-        for (code, expected) in moves {
-            press(&mut app, code);
-            assert_eq!(app.view_mode, expected);
-        }
-        for (_, expected) in moves {
-            terminal
-                .draw(|frame| crate::ui::draw(frame, &mut app))
-                .unwrap();
-            click(&mut app, HitAction::PlayerView);
-            assert_eq!(app.view_mode, expected);
+        let config = app.config.clone();
+        for unused in ['g', 'h', 'e', 'l', 'L'] {
+            press(&mut app, KeyCode::Char(unused));
+            assert_eq!(app.config, config);
+            assert!(!app.show_help && !app.show_settings && !app.search_focused);
         }
     }
 
     #[test]
-    fn e_and_button_share_visualizer_cycle_and_l_has_no_action() {
-        let mut config = AppConfig::default();
-        config.visualizer_mode = VisualizerMode::Perimeter;
-        let (mut app, _commands, _events) = App::for_test(config);
-        press(&mut app, KeyCode::Char('E'));
-        assert_eq!(app.config.visualizer_mode, VisualizerMode::Bars);
-        press(&mut app, KeyCode::Char('e'));
-        assert_eq!(app.config.visualizer_mode, VisualizerMode::Off);
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        terminal
-            .draw(|frame| crate::ui::draw(frame, &mut app))
-            .unwrap();
-        click(&mut app, HitAction::Visualizer);
-        assert_eq!(app.config.visualizer_mode, VisualizerMode::Perimeter);
-
-        for view in [PlayerView::Split, PlayerView::CoverOnly] {
-            app.view_mode = view;
-            let config = app.config.clone();
-            for unused in ['l', 'L'] {
-                press(&mut app, KeyCode::Char(unused));
-                assert_eq!(app.view_mode, view);
-                assert_eq!(app.config, config);
-                assert!(!app.show_help && !app.show_settings && !app.search_focused);
-            }
-        }
-    }
-
-    #[test]
-    fn escape_closes_the_top_layer_and_returns_each_zen_view_directly_to_split() {
+    fn escape_closes_the_top_layer() {
         let (mut app, _commands, _events) = App::for_test(AppConfig::default());
-        for view in [PlayerView::CoverOnly] {
-            app.view_mode = view;
-            app.show_settings = true;
-            app.show_folder_picker = true;
-            press(&mut app, KeyCode::Esc);
-            assert!(!app.show_folder_picker && app.show_settings);
-            assert_eq!(app.view_mode, view);
-            press(&mut app, KeyCode::Esc);
-            assert!(!app.show_settings);
-            assert_eq!(app.view_mode, view);
-            press(&mut app, KeyCode::Esc);
-            assert_eq!(app.view_mode, PlayerView::Split);
-        }
+        app.show_settings = true;
+        app.show_folder_picker = true;
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.show_folder_picker && app.show_settings);
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.show_settings);
         app.search_focused = true;
         press(&mut app, KeyCode::Esc);
         assert!(!app.search_focused);
@@ -805,8 +678,10 @@ mod local_tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect();
-        assert!(screen.contains("F1 all tracks"));
-        assert!(screen.contains("F4 playlists"));
+        assert!(screen.contains("F1 All tracks"));
+        assert!(screen.contains("F2 Playlists"));
+        assert!(!screen.contains("Albums"));
+        assert!(!screen.contains("Artists"));
         click(&mut app, HitAction::LocalTab(LocalView::Folders), 0);
         assert_eq!(app.visible_ids, [top.id]);
         let first = app.local_rows[app.selected_idx].key.clone();
@@ -876,8 +751,7 @@ mod local_tests {
     #[test]
     fn local_search_is_per_view() {
         let fixture = TestLibrary::new();
-        let mut track = fixture.track("Artist - Spring.mp3");
-        track.album = "Compilation".into();
+        let track = fixture.track("Compilation/Artist - Spring.mp3");
         let (mut app, _, _) = App::for_test(AppConfig::default());
         app.roots = vec![fixture.0.clone()];
         batch(
@@ -899,7 +773,7 @@ mod local_tests {
         press(&mut app, KeyCode::Enter);
         assert!(matches!(
             app.local.location(),
-            Some(LocalLocation::Album(_))
+            Some(LocalLocation::Folder(_))
         ));
         assert_eq!(app.visible_ids, [track.id]);
         assert!(app.search_field().as_str().is_empty());
@@ -931,7 +805,7 @@ mod local_tests {
                 ..ScanBatch::default()
             },
         );
-        press(&mut app, KeyCode::F(3));
+        app.switch_local_view(LocalView::Artists);
         assert!(app.visible_ids.is_empty());
         assert_eq!(app.local_rows[app.selected_idx].label, a.artist);
         press(&mut app, KeyCode::Enter);
@@ -969,7 +843,7 @@ mod local_tests {
                 ..ScanBatch::default()
             },
         );
-        press(&mut app, KeyCode::F(4));
+        press(&mut app, KeyCode::F(2));
         press(&mut app, KeyCode::Enter);
         assert!(matches!(
             app.local.location(),
