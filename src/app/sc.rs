@@ -27,6 +27,11 @@ pub struct ScState {
     pub likes_busy: bool,
     pub likes_req: Option<RequestId>,
 
+    pub discover_tracks: Vec<ScTrackItem>,
+    pub discover_loaded: bool,
+    pub discover_busy: bool,
+    pub discover_req: Option<RequestId>,
+
     pub playlists: Vec<ScPlaylist>,
     pub playlists_loaded: bool,
     pub playlists_busy: bool,
@@ -55,6 +60,7 @@ impl ScState {
                     self.playlists_busy
                 }
             }
+            ScSection::Discover => self.discover_busy,
         }
     }
 
@@ -66,6 +72,7 @@ impl ScState {
                 .open_playlist
                 .as_ref()
                 .map(|(_, _, tracks)| tracks.as_slice()),
+            ScSection::Discover => Some(&self.discover_tracks),
         }
     }
 
@@ -134,6 +141,10 @@ impl App {
                     self.request_sc_playlists();
                 }
             }
+            ScSection::Discover => {
+                self.sc.discover_loaded = false;
+                self.request_sc_discover();
+            }
         }
     }
 
@@ -149,6 +160,11 @@ impl App {
                 if self.sc.account.is_some() && !self.sc.playlists_loaded && !self.sc.playlists_busy
                 {
                     self.request_sc_playlists();
+                }
+            }
+            ScSection::Discover => {
+                if !self.sc.discover_loaded && !self.sc.discover_busy {
+                    self.request_sc_discover();
                 }
             }
         }
@@ -200,6 +216,13 @@ impl App {
         let _ = self
             .sc_req_tx
             .send(ScRequest::SearchTracks { request_id, query });
+    }
+
+    fn request_sc_discover(&mut self) {
+        let request_id = self.alloc_req();
+        self.sc.discover_busy = true;
+        self.sc.discover_req = Some(request_id);
+        let _ = self.sc_req_tx.send(ScRequest::LoadDiscover { request_id });
     }
 
     fn request_sc_likes(&mut self) {
@@ -393,6 +416,24 @@ impl App {
                             self.sc.error = None;
                             self.sc.likes_loaded = true;
                             self.sc.likes_tracks = tracks;
+                            self.sc.clamp_selection();
+                        }
+                        Err(err) => {
+                            self.sc.error = Some(err.clone());
+                            self.set_status(err);
+                        }
+                    }
+                }
+                ScResponse::DiscoverResults { request_id, result } => {
+                    if self.sc.discover_req != Some(request_id) {
+                        continue;
+                    }
+                    self.sc.discover_busy = false;
+                    match result {
+                        Ok(tracks) => {
+                            self.sc.error = None;
+                            self.sc.discover_loaded = true;
+                            self.sc.discover_tracks = tracks;
                             self.sc.clamp_selection();
                         }
                         Err(err) => {

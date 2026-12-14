@@ -46,9 +46,13 @@ fn draw_search_and_sort(frame: &mut Frame, app: &mut App, area: Rect) {
             app.config.sort_dir.arrow()
         ),
         SourceTab::YouTube => unreachable!(),
-        SourceTab::SoundCloud => "L: Sign in · F1-F3".to_string(),
+        SourceTab::SoundCloud => String::new(),
     };
-    let right_w = cells(&right_hint).saturating_add(1);
+    let right_w = if right_hint.is_empty() || area.width < 28 {
+        0
+    } else {
+        cells(&right_hint).saturating_add(1).min(area.width / 2)
+    };
 
     let chunks = Layout::default()
         .direction(Direction::Horizontal)
@@ -114,7 +118,7 @@ fn draw_local(frame: &mut Frame, app: &mut App, mut area: Rect) {
     let mut tabs = take_line(&mut area);
     let mut x = tabs.x;
     for (i, (view, label)) in LocalView::ALL.into_iter().zip(&labels).enumerate() {
-        if wrap && i == 2 {
+        if wrap && i == 1 {
             tabs = take_line(&mut area);
             x = tabs.x;
         }

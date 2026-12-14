@@ -48,12 +48,13 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     if let Some(message) = status {
         frame.render_widget(Paragraph::new(message).style(Style::new().fg(DIM)), footer);
     }
-    draw_search(
-        frame,
-        app,
-        centered(search, area.width.saturating_mul(55) / 100),
-    );
-    let search_rect = centered(search, area.width.saturating_mul(55) / 100);
+    let search_width = if area.width < 68 {
+        area.width.saturating_sub(4).max(area.width.min(10))
+    } else {
+        area.width.saturating_mul(55) / 100
+    };
+    let search_rect = centered(search, search_width);
+    draw_search(frame, app, search_rect);
     if search.right().saturating_sub(search_rect.right()) >= 15 && search.height >= 2 {
         let rect = Rect::new(search.right() - 15, search.y + 1, 15, 1);
         frame.render_widget(

@@ -22,6 +22,7 @@ pub enum SettingsAction {
     InstallHelper,
     YtmAccount(AccountAction),
     Icons,
+    CompactMode,
     GlobalHotkeys,
     Hotkey(HotkeyAction),
     EqToggle,
@@ -392,6 +393,14 @@ fn rows(app: &App) -> Vec<Row> {
     rows.push(Row::section("Interface"));
     rows.extend([
         Row::action(
+            SettingsAction::CompactMode,
+            if app.config.compact_mode {
+                "Display · Compact"
+            } else {
+                "Display · Standard"
+            },
+        ),
+        Row::action(
             SettingsAction::Icons,
             match app.config.icon_set {
                 IconSet::Unicode => "Icons · Unicode [A]",
@@ -451,6 +460,7 @@ pub fn activate(app: &mut App, action: SettingsAction) {
         SettingsAction::InstallHelper => {}
         SettingsAction::YtmAccount(action) => app.ytm_account_action(action),
         SettingsAction::Icons => app.toggle_icon_set(),
+        SettingsAction::CompactMode => app.toggle_compact_mode(),
         SettingsAction::GlobalHotkeys => app.toggle_global_hotkeys(),
         SettingsAction::Hotkey(hotkey) => {
             let mut input = TextField::default();

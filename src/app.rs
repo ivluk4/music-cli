@@ -999,6 +999,11 @@ impl App {
         self.persist_config();
     }
 
+    pub fn toggle_compact_mode(&mut self) {
+        self.config.compact_mode = !self.config.compact_mode;
+        self.persist_config();
+    }
+
     pub fn apply_equalizer(&mut self, settings: EqSettings) {
         if self
             .audio

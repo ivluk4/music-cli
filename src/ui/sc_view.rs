@@ -152,6 +152,7 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             ScSection::Likes if app.sc.account.is_none() => {
                 "Press L to sign in to SoundCloud and open likes."
             }
+            ScSection::Discover => "No tracks in Discover. Press F5 to refresh.",
             _ => "List is empty. Press F5 to refresh.",
         };
         frame.render_widget(

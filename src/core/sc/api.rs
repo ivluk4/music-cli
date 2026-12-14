@@ -255,6 +255,30 @@ impl ScApi {
             .collect())
     }
 
+    pub fn discover_tracks(&mut self) -> Result<Vec<ScTrackItem>, String> {
+        let limit = LIST_LIMIT.to_string();
+        for kind in ["top", "trending"] {
+            let value = self.get_json(
+                "/charts",
+                &[
+                    ("kind", kind),
+                    ("genre", "soundcloud:genres:all-music"),
+                    ("limit", &limit),
+                    ("linked_partitioning", "1"),
+                ],
+                false,
+            )?;
+            let tracks: Vec<ScTrackItem> = collection(&value)
+                .iter()
+                .filter_map(|entry| entry.get("track").and_then(parse_track).or_else(|| parse_track(entry)))
+                .collect();
+            if !tracks.is_empty() {
+                return Ok(tracks);
+            }
+        }
+        Ok(Vec::new())
+    }
+
     pub fn likes(&mut self) -> Result<Vec<ScTrackItem>, String> {
         if self.token.is_none() {
             return Err("Sign in to SoundCloud for likes (press L)".into());

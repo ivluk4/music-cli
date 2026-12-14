@@ -43,6 +43,40 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
             Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).areas(body);
         ytm_view::draw(frame, app, content);
         compact_player::draw(frame, app, player);
+    } else if app.config.compact_mode || body.width < 72 || body.height < 16 {
+        let player_height = if body.height >= 9 { 3 } else { 0 };
+        let footer_height = u16::from(body.height >= 5);
+        let sep_height = u16::from(body.height >= 6);
+        let [list_outer, player_area, sep_area, footer_area] = Layout::vertical([
+            Constraint::Min(0),
+            Constraint::Length(player_height),
+            Constraint::Length(sep_height),
+            Constraint::Length(footer_height),
+        ])
+        .areas(body);
+
+        let margin = u16::from(list_outer.width >= 36);
+        let [_, list_area, _] = Layout::horizontal([
+            Constraint::Length(margin),
+            Constraint::Min(0),
+            Constraint::Length(margin),
+        ])
+        .areas(list_outer);
+
+        list_pane::draw(frame, app, list_area);
+        if player_height > 0 {
+            compact_player::draw(frame, app, player_area);
+        }
+        if sep_height > 0 {
+            let hline = "─".repeat(sep_area.width as usize);
+            frame.render_widget(
+                Paragraph::new(hline).style(Style::default().fg(Color::Rgb(42, 46, 56))),
+                sep_area,
+            );
+        }
+        if footer_height > 0 {
+            draw_footer(frame, app, footer_area);
+        }
     } else {
         let root_chunks = Layout::default()
             .direction(Direction::Vertical)
@@ -347,4 +381,55 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
             Constraint::Percentage((100 - percent_x) / 2),
         ])
         .split(vert[1])[1]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::AppConfig;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn responsive_layout_renders_across_narrow_short_and_wide_terminals() {
+        for (width, height) in [(24, 8), (40, 14), (60, 20), (80, 12), (80, 24), (120, 36)] {
+            for tab in [SourceTab::Local, SourceTab::SoundCloud, SourceTab::YouTube] {
+                let (mut app, _, _) = App::for_test(AppConfig::default());
+                app.active_tab = tab;
+                let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+                terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+                let screen: String = terminal
+                    .backend()
+                    .buffer()
+                    .content()
+                    .iter()
+                    .map(|cell| cell.symbol())
+                    .collect();
+                if tab != SourceTab::YouTube && (width < 72 || height < 16) && height >= 10 {
+                    assert!(
+                        screen.contains("▶"),
+                        "{tab:?} at {width}x{height} should show compact player"
+                    );
+                    assert!(
+                        !screen.contains("Player ↗"),
+                        "{tab:?} at {width}x{height} should not show YouTube expand button"
+                    );
+                }
+            }
+        }
+
+        let mut cfg = AppConfig::default();
+        cfg.compact_mode = true;
+        let (mut app, _, _) = App::for_test(cfg);
+        let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(screen.contains("▶"));
+        assert!(!screen.contains("Player ↗"));
+    }
 }

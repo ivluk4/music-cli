@@ -234,7 +234,7 @@ fn handle_key(app: &mut App, key: KeyEvent) {
 
     if app.active_tab == SourceTab::SoundCloud {
         match code {
-            KeyCode::F(n @ 1..=3) => {
+            KeyCode::F(n @ 1..=4) => {
                 app.set_sc_section(crate::core::sc::model::ScSection::ALL[usize::from(n - 1)]);
                 return;
             }
