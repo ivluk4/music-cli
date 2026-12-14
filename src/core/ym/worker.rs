@@ -188,7 +188,7 @@ fn run_worker(config_dir: PathBuf, req_rx: Receiver<YmRequest>, res_tx: Sender<Y
                     .to_string();
                 if cleaned.is_empty() {
                     let _ = res_tx.send(YmResponse::AuthError {
-                        message: "Вставь OAuth-токен Яндекс Музыки".into(),
+                        message: "Paste your Yandex Music OAuth token".into(),
                     });
                     continue;
                 }
@@ -239,7 +239,7 @@ fn run_worker(config_dir: PathBuf, req_rx: Receiver<YmRequest>, res_tx: Sender<Y
                         queue_last_track_id.as_deref(),
                         tok,
                     ),
-                    None => Err("Для «Моей волны» войди в Яндекс Музыку (L)".into()),
+                    None => Err("Sign in to Yandex Music for My Wave (L)".into()),
                 };
                 let _ = res_tx.send(YmResponse::WaveResults {
                     request_id,
@@ -342,7 +342,7 @@ fn ensure_uid(
     account: &mut Option<YmAccountInfo>,
 ) -> Result<(u64, String), String> {
     let Some(tok) = token.clone() else {
-        return Err("Войди в Яндекс Музыку (нажми L)".into());
+        return Err("Sign in to Yandex Music (press L)".into());
     };
     if let Some(info) = account.as_ref() {
         return Ok((info.uid, tok));
@@ -408,7 +408,7 @@ fn poll_device_auth(
     }
     if !cancel.load(Ordering::Relaxed) {
         let _ = res_tx.send(YmResponse::AuthError {
-            message: "Код входа истёк. Нажми L, чтобы запросить новый".into(),
+            message: "Sign-in code expired. Press L to request a new one".into(),
         });
     }
 }

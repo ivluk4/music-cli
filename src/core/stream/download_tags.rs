@@ -102,7 +102,7 @@ impl DownloadInfo {
         }
         let has_cover = cover.is_some();
         let tags = self.tags(item);
-        write_tags(path, &tags, cover).map_err(|_| "Не удалось записать теги в скачанный файл")?;
+        write_tags(path, &tags, cover).map_err(|_| "Failed to write tags to downloaded file")?;
         Ok(has_cover)
     }
 }
@@ -185,7 +185,7 @@ mod tests {
     fn item(artist: &str) -> YtTrackItem {
         let YtmItem::Track { item, .. } = track(
             "ExampleId01",
-            "Из каталога".into(),
+            "From catalog".into(),
             artist.into(),
             None,
             None,
@@ -200,9 +200,9 @@ mod tests {
     fn embedded_tags_and_front_cover_round_trip_through_library_and_art() {
         let fixture = TestLibrary::new();
         let tags = Tags {
-            title: "Трек".into(),
-            artist: "Группа".into(),
-            album: "Альбом".into(),
+            title: "Track".into(),
+            artist: "Band".into(),
+            album: "Album".into(),
             year: Some(2024),
         };
         let downloaded = fixture.file("source.webm", WEBM);

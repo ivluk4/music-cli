@@ -42,15 +42,15 @@ pub(super) enum InstallError {
 impl InstallError {
     pub(super) fn message(&self) -> &'static str {
         match self {
-            Self::Release => "Не удалось получить релиз yt-dlp. Проверь доступ к GitHub",
+            Self::Release => "Failed to fetch yt-dlp release. Check GitHub access",
             Self::Checksums => {
-                "Нет контрольной суммы SHA-256 для yt-dlp. Повтори попытку или установи yt-dlp из пакетного менеджера"
+                "Missing SHA-256 checksum for yt-dlp. Try again or install yt-dlp via your package manager"
             }
-            Self::Download => "Не удалось скачать yt-dlp. Проверь доступ к GitHub",
+            Self::Download => "Failed to download yt-dlp. Check GitHub access",
             Self::Mismatch => {
-                "SHA-256 скачанного yt-dlp не совпала. Повтори попытку или установи yt-dlp из пакетного менеджера"
+                "SHA-256 mismatch for downloaded yt-dlp. Try again or install yt-dlp via your package manager"
             }
-            Self::Write => "Не удалось сохранить проверенный yt-dlp. Проверь права папки настроек",
+            Self::Write => "Failed to save verified yt-dlp. Check config folder permissions",
         }
     }
 }

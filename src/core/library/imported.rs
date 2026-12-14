@@ -118,12 +118,12 @@ impl Store {
         let mut data = Vec::new();
         file.take(MAX_STORE_BYTES + 1).read_to_end(&mut data)?;
         if data.len() as u64 > MAX_STORE_BYTES {
-            return Err(io::Error::other("Файл плейлистов слишком большой"));
+            return Err(io::Error::other("Playlist file is too large"));
         }
         let store: Self = serde_json::from_slice(&data)?;
         if store.version > VERSION {
             return Err(io::Error::other(
-                "Нужна новая версия плеера для чтения плейлистов",
+                "A newer player version is required to read playlists",
             ));
         }
         Ok(store)
@@ -145,7 +145,7 @@ impl Store {
         let bytes = serde_json::to_vec(&store)?;
         if bytes.len() as u64 > MAX_STORE_BYTES {
             return Err(io::Error::other(
-                "Достигнут предел размера файла плейлистов",
+                "Playlist file size limit reached",
             ));
         }
         if cancelled.load(Ordering::Acquire) {
@@ -276,7 +276,7 @@ fn run(
         Ok(Some(store)) => Outcome::Saved(store),
         Ok(None) => Outcome::Cancelled,
         Err(error) => Outcome::Failed(format!(
-            "Не удалось сохранить плейлист · {}",
+            "Failed to save playlist · {}",
             redact(&error.to_string())
         )),
     }
@@ -384,7 +384,7 @@ fn resolve(
     }
     if track.title.is_empty() {
         return Some(Resolution::Missed(
-            "Локальный файл не найден, название трека отсутствует".into(),
+            "Local file not found and track title is missing".into(),
         ));
     }
     search(track)
@@ -431,12 +431,12 @@ fn ytm_resolution(
         Err(status) => return search_failure(&status),
     }
     best.map(Resolution::YouTube)
-        .unwrap_or_else(|| Resolution::Missed("Не найден локально и в YouTube Music".into()))
+        .unwrap_or_else(|| Resolution::Missed("Not found locally or on YouTube Music".into()))
 }
 
 fn search_failure(status: &YtmShelfStatus) -> Resolution {
-    let message = status.message().unwrap_or("YouTube Music недоступен");
-    Resolution::Missed(format!("Ошибка поиска · {}", redact(message)))
+    let message = status.message().unwrap_or("YouTube Music unavailable");
+    Resolution::Missed(format!("Search error · {}", redact(message)))
 }
 
 pub fn local_metadata(path: &Path) -> Option<TrackMeta> {
@@ -507,19 +507,19 @@ mod tests {
             matches!(ytm_resolution(&original, Ok(page)), Resolution::YouTube(item) if item.id == "ExampleId04")
         );
         assert!(
-            matches!(ytm_resolution(&original, Err(YtmShelfStatus::Empty)), Resolution::Missed(message) if message.contains("Не найден"))
+            matches!(ytm_resolution(&original, Err(YtmShelfStatus::Empty)), Resolution::Missed(message) if message.contains("Not found"))
         );
         assert!(
-            matches!(ytm_resolution(&original, Err(YtmShelfStatus::RateLimited)), Resolution::Missed(message) if message.contains("Ошибка поиска") && message.contains("ограничил"))
+            matches!(ytm_resolution(&original, Err(YtmShelfStatus::RateLimited)), Resolution::Missed(message) if message.contains("Search error") && YtmShelfStatus::RateLimited.message().is_some_and(|m| message.contains(m)))
         );
         let preserved = resolve(
             &original,
-            Some("Пропуск источника".into()),
+            Some("Skipped by source".into()),
             &LocalMatches::new(&[]),
             |_| panic!("unexpected search"),
         )
         .unwrap();
-        assert!(matches!(preserved, Resolution::Missed(reason) if reason == "Пропуск источника"));
+        assert!(matches!(preserved, Resolution::Missed(reason) if reason == "Skipped by source"));
     }
 
     fn playlist(name: &str, track: &Path) -> ImportedPlaylist {
@@ -539,10 +539,10 @@ mod tests {
                 },
                 ImportedEntry {
                     original: original("Original", "Not found"),
-                    resolution: Resolution::Missed("Нет совпадения".into()),
+                    resolution: Resolution::Missed("No match".into()),
                 },
             ],
-            note: Some("Примечание источника".into()),
+            note: Some("Source note".into()),
         }
     }
 
@@ -560,11 +560,11 @@ mod tests {
     #[test]
     fn playlist_store_round_trips_and_appends_atomically_across_instances() {
         let fixture = TestLibrary::new();
-        let local = fixture.file("Аудио.flac", b"");
+        let local = fixture.file("Audio.flac", b"");
         let path = fixture.0.join("app/playlist-store.json");
         assert!(Store::load(&path).unwrap().playlists.is_empty());
         std::thread::scope(|scope| {
-            for name in ["Первая подборка", "Вторая подборка"] {
+            for name in ["First mix", "Second mix"] {
                 let (path, local) = (&path, &local);
                 scope.spawn(move || {
                     Store::append(path, playlist(name, local), &AtomicBool::new(false)).unwrap();
@@ -589,7 +589,7 @@ mod tests {
                 matches!(&playlist.entries[1].resolution, Resolution::YouTube(item) if item.id == "ExampleId01")
             );
             assert!(
-                matches!(&playlist.entries[2].resolution, Resolution::Missed(reason) if reason == "Нет совпадения")
+                matches!(&playlist.entries[2].resolution, Resolution::Missed(reason) if reason == "No match")
             );
             assert_eq!(playlist.entries[2].original.album, "My Album");
         }

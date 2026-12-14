@@ -7,12 +7,12 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-pub const COOKIE_EXPIRED: &str = "Сессия YouTube Music истекла. Импортируй cookies заново";
+pub const COOKIE_EXPIRED: &str = "YouTube Music session expired. Re-import cookies";
 const COOKIE_ACCOUNT_MISMATCH: &str =
-    "Для аудио нужен тот же аккаунт. Импортируй cookies из профиля с одним аккаунтом YouTube";
+    "Audio requires the same account. Import cookies from a profile with a single YouTube account";
 const OAUTH_CAPABILITIES: &str =
-    "Библиотека подключена. Для аудио может потребоваться импорт cookies";
-const COOKIE_CAPABILITIES: &str = "Аккаунт подтверждён. Доступ к аудио проверяется при запуске";
+    "Library connected. Audio playback may require importing cookies";
+const COOKIE_CAPABILITIES: &str = "Account verified. Audio access is checked on playback";
 
 #[derive(Clone, Default)]
 pub enum Session {
@@ -62,9 +62,9 @@ impl Session {
             } => {
                 let oauth = OAuthSession::new(credentials, tokens);
                 let api = DataApi::new(agent, &oauth, &cancelled);
-                let name = api.account().map_err(|_| "YouTube Data API не подтвердил канал. Проверь доступ приложения и разрешения")?;
+                let name = api.account().map_err(|_| "YouTube Data API did not verify the channel. Check app access and permissions")?;
                 api.page(&BrowseTarget::Library, None)
-                    .map_err(|_| "YouTube Data API не дал прочитать плейлисты канала")?;
+                    .map_err(|_| "YouTube Data API could not read channel playlists")?;
                 (Access::OAuth(oauth), name)
             }
             StoredSession::Cookies(jar) => {
@@ -106,12 +106,12 @@ impl Session {
 
     pub fn label(&self) -> String {
         let Some(account) = self.account() else {
-            return "Гость".into();
+            return "Guest".into();
         };
         let label = match &account.access {
-            Access::OAuth(oauth) if oauth.writable() => "YouTube OAuth · чтение и запись",
-            Access::OAuth(_) => "YouTube OAuth · чтение",
-            Access::Cookies { .. } => "YouTube Music Cookies · библиотека, запись, Моя волна",
+            Access::OAuth(oauth) if oauth.writable() => "YouTube OAuth · read & write",
+            Access::OAuth(_) => "YouTube OAuth · read-only",
+            Access::Cookies { .. } => "YouTube Music Cookies · library, write, My Wave",
         };
         format!("{label} · {}", account.name)
     }
@@ -278,7 +278,7 @@ impl Session {
             token = Some(next);
         }
         Err(YtmShelfStatus::Failed(
-            "Не удалось прочитать все страницы коллекции".into(),
+            "Failed to read all collection pages".into(),
         ))
     }
 
@@ -362,9 +362,9 @@ fn verify_cookie_account(
 ) -> Result<(String, bool), &'static str> {
     let account = api.account(true).map_err(|error| match error {
         ApiError::CookiesExpired => COOKIE_EXPIRED,
-        ApiError::Network => "Сервис YouTube не ответил. Проверь соединение",
-        ApiError::Http(429) => "YouTube ограничил запросы каталога. Попробуй позже",
-        _ => "YouTube Music не подтвердил аккаунт. Проверь cookies и номер аккаунта",
+        ApiError::Network => "YouTube service did not respond. Check your connection",
+        ApiError::Http(429) => "YouTube rate-limited catalog requests. Try again later",
+        _ => "YouTube Music did not verify the account. Check cookies and account index",
     })?;
     let implicit_account = api.account(false);
     let matches_extractor =
@@ -420,7 +420,7 @@ fn edit_once(
             }
         }
         Err(ApiError::Denied) => EditResult::Failed(YtmShelfStatus::Failed(
-            "YouTube отклонил изменение. Проверь права на коллекцию".into(),
+            "YouTube rejected the change. Check collection permissions".into(),
         )),
         Err(error) => EditResult::Failed(error.status()),
     }

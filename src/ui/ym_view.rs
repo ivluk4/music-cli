@@ -14,7 +14,7 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     if area.height == 0 || area.width == 0 {
         return;
     }
-    // Section bar: F1 Моя волна | F2 Лайки | F3 Плейлисты | F4 Поиск
+    // Section bar: F1 My Vibe | F2 Likes | F3 Playlists | F4 Search
     let tabs_area = Rect::new(area.x, area.y, area.width, 1);
     area.y = area.y.saturating_add(1);
     area.height = area.height.saturating_sub(1);
@@ -50,7 +50,7 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
                 Line::from(vec![
                     Span::styled("← Esc ", Style::default().fg(Color::Cyan)),
                     Span::styled(
-                        format!("Плейлист: {title}"),
+                        format!("Playlist: {title}"),
                         Style::default()
                             .fg(Color::White)
                             .add_modifier(Modifier::BOLD),
@@ -71,7 +71,7 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
 
     if app.ym.is_busy() {
         frame.render_widget(
-            Paragraph::new("Загрузка из Яндекс Музыки…")
+            Paragraph::new("Loading from Yandex Music…")
                 .style(Style::default().fg(Color::Rgb(150, 161, 181))),
             area,
         );
@@ -93,9 +93,9 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     if app.ym.section == YmSection::Playlists && app.ym.open_playlist.is_none() {
         if app.ym.playlists.is_empty() {
             let msg = if app.ym.account.is_none() {
-                "Нажми L, чтобы войти в Яндекс Музыку и увидеть плейлисты."
+                "Press L to sign in to Yandex Music and view playlists."
             } else {
-                "Плейлистов пока нет. Нажми F5, чтобы обновить."
+                "No playlists yet. Press F5 to refresh."
             };
             frame.render_widget(
                 Paragraph::new(msg)
@@ -112,7 +112,7 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
             .enumerate()
             .map(|(idx, pl)| {
                 let is_sel = idx == app.ym.selected;
-                let count = format!("{} тр.", pl.track_count);
+                let count = format!("{} tr.", pl.track_count);
                 let title_w = area
                     .width
                     .saturating_sub(cells(&count).saturating_add(5))
@@ -148,14 +148,14 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     };
     if tracks.is_empty() {
         let msg = match app.ym.section {
-            YmSection::Search => "Введи запрос через / и нажми Enter для поиска в Яндекс Музыке.",
+            YmSection::Search => "Type a query with / and press Enter to search Yandex Music.",
             YmSection::Wave if app.ym.account.is_none() => {
-                "Нажми L, чтобы войти в Яндекс Музыку и запустить «Мою волну»."
+                "Press L to sign in to Yandex Music and start My Vibe."
             }
             YmSection::Likes if app.ym.account.is_none() => {
-                "Нажми L, чтобы войти в Яндекс Музыку и открыть лайки."
+                "Press L to sign in to Yandex Music and open likes."
             }
-            _ => "Список пуст. Нажми F5, чтобы обновить.",
+            _ => "List is empty. Press F5 to refresh.",
         };
         frame.render_widget(
             Paragraph::new(msg)
@@ -224,29 +224,29 @@ pub fn draw_ym_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
 fn account_status_line(app: &App) -> Line<'static> {
     if let Some(account) = &app.ym.account {
         let plus = if account.has_plus {
-            " · Плюс"
+            " · Plus"
         } else {
-            " · без Плюса"
+            " · no Plus"
         };
         Line::from(vec![
-            Span::styled("Аккаунт: ", Style::default().fg(Color::Rgb(120, 130, 148))),
+            Span::styled("Account: ", Style::default().fg(Color::Rgb(120, 130, 148))),
             Span::styled(
                 format!("{}{plus}", account.display_name),
                 Style::default().fg(Color::Green),
             ),
             Span::styled(
-                "  · L: аккаунт · F5: обновить",
+                "  · L: account · F5: refresh",
                 Style::default().fg(Color::Rgb(120, 130, 148)),
             ),
         ])
     } else {
         Line::from(vec![
             Span::styled(
-                "Не выполнен вход ",
+                "Not signed in ",
                 Style::default().fg(Color::Rgb(180, 140, 90)),
             ),
             Span::styled(
-                "· L: войти (код или токен) · / поиск работает и без входа",
+                "· L: sign in (code or token) · / search works without sign-in",
                 Style::default().fg(Color::Rgb(120, 130, 148)),
             ),
         ])
@@ -265,7 +265,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
 
     frame.render_widget(Clear, popup);
     let block = Block::default()
-        .title(" Яндекс Музыка — аккаунт ")
+        .title(" Yandex Music — account ")
         .borders(Borders::ALL)
         .border_style(Style::default().fg(Color::Yellow));
     let inner = block.inner(popup);
@@ -282,7 +282,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
             if let Some(code) = code {
                 lines.push(Line::from(vec![
                     Span::styled(
-                        "1. Открой: ",
+                        "1. Open: ",
                         Style::default().fg(Color::Rgb(150, 161, 181)),
                     ),
                     Span::styled(
@@ -294,7 +294,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
                 ]));
                 lines.push(Line::from(vec![
                     Span::styled(
-                        "2. Введи код: ",
+                        "2. Enter code: ",
                         Style::default().fg(Color::Rgb(150, 161, 181)),
                     ),
                     Span::styled(
@@ -312,7 +312,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
             )));
             frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), chunks[0]);
             frame.render_widget(
-                Paragraph::new("Enter: открыть браузер · Tab: вставить токен · Esc: отмена")
+                Paragraph::new("Enter: open browser · Tab: paste token · Esc: cancel")
                     .style(Style::default().fg(Color::Rgb(130, 142, 162)))
                     .wrap(Wrap { trim: true }),
                 chunks[1],
@@ -322,7 +322,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
             let masked = "*".repeat(input.as_str().chars().count().min(40));
             let lines = vec![
                 Line::from(Span::styled(
-                    "OAuth-токен (скрыт при вводе):",
+                    "OAuth token (hidden while typing):",
                     Style::default().fg(Color::Rgb(150, 161, 181)),
                 )),
                 Line::from(vec![
@@ -338,7 +338,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
             ];
             frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), chunks[0]);
             frame.render_widget(
-                Paragraph::new("Enter: войти · Tab: вход по коду · Esc: отмена")
+                Paragraph::new("Enter: sign in · Tab: sign in with code · Esc: cancel")
                     .style(Style::default().fg(Color::Rgb(130, 142, 162)))
                     .wrap(Wrap { trim: true }),
                 chunks[1],
@@ -349,7 +349,7 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
                 vec![
                     Line::from(vec![
                         Span::styled(
-                            "Пользователь: ",
+                            "User: ",
                             Style::default().fg(Color::Rgb(150, 161, 181)),
                         ),
                         Span::styled(
@@ -361,14 +361,14 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
                     ]),
                     Line::from(vec![
                         Span::styled(
-                            "Яндекс Плюс: ",
+                            "Yandex Plus: ",
                             Style::default().fg(Color::Rgb(150, 161, 181)),
                         ),
                         Span::styled(
                             if acc.has_plus {
-                                "активен"
+                                "active"
                             } else {
-                                "нет (превью 30 сек)"
+                                "none (30s preview)"
                             },
                             Style::default().fg(if acc.has_plus {
                                 Color::Green
@@ -379,16 +379,16 @@ pub fn draw_ym_auth_dialog(frame: &mut Frame, app: &App, area: Rect) {
                     ]),
                     Line::from(""),
                     Line::from(Span::styled(
-                        "Нажми Enter, чтобы выйти из аккаунта и удалить токен.",
+                        "Press Enter to sign out and remove the token.",
                         Style::default().fg(Color::White),
                     )),
                 ]
             } else {
-                vec![Line::from("Вы не вошли в аккаунт.")]
+                vec![Line::from("You are not signed in.")]
             };
             frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), chunks[0]);
             frame.render_widget(
-                Paragraph::new("Enter: выйти из аккаунта · Esc: закрыть")
+                Paragraph::new("Enter: sign out · Esc: close")
                     .style(Style::default().fg(Color::Rgb(130, 142, 162))),
                 chunks[1],
             );

@@ -210,13 +210,13 @@ mod tests {
     #[test]
     fn raw_unicode_events_retain_cyrillic_and_spaces() {
         let mut field = TextField::default();
-        let path = r"Д:\Музыка\Мой плейлист";
+        let path = "\u{0414}:\\\u{041C}\u{0443}\u{0437}\u{044B}\u{043A}\u{0430}\\\u{041C}\u{043E}\u{0439} \u{043F}\u{043B}\u{0435}\u{0439}\u{043B}\u{0438}\u{0441}\u{0442}";
         for ch in path.chars() {
             assert!(field.handle_key(key(KeyCode::Char(ch))));
         }
         assert_eq!(field.as_str(), path);
         assert!(!field.handle_key(KeyEvent::new_with_kind(
-            KeyCode::Char('я'),
+            KeyCode::Char('\u{044F}'),
             KeyModifiers::NONE,
             KeyEventKind::Release
         )));
@@ -226,52 +226,52 @@ mod tests {
     #[test]
     fn paste_preserves_quotes_and_spaces_until_path_submission() {
         let mut field = TextField::default();
-        let pasted = r#"  "Д:\Музыка\Мой плейлист"  "#;
+        let pasted = r#"  "D:\Music\My playlist"  "#;
         field.insert(pasted);
         assert_eq!(field.as_str(), pasted);
-        assert_eq!(field.path_on_submit(), r"Д:\Музыка\Мой плейлист");
-        field.set(r#"'"внутренние кавычки"'"#);
-        assert_eq!(field.path_on_submit(), r#""внутренние кавычки""#);
-        field.set(r#""непарная"#);
-        assert_eq!(field.path_on_submit(), r#""непарная"#);
+        assert_eq!(field.path_on_submit(), r"D:\Music\My playlist");
+        field.set(r#"'"inner quotes"'"#);
+        assert_eq!(field.path_on_submit(), r#""inner quotes""#);
+        field.set(r#""unmatched"#);
+        assert_eq!(field.path_on_submit(), r#""unmatched"#);
     }
 
     #[test]
     fn paste_sanitizes_newlines_and_keeps_remaining_whitespace() {
         let mut field = TextField::default();
-        field.insert(" один\r\nдва\nтри\rчетыре\u{2028}пять\t шесть ");
-        assert_eq!(field.as_str(), " один два три четыре пять  шесть ");
+        field.insert(" one\r\ntwo\nthree\rfour\u{2028}five\t six ");
+        assert_eq!(field.as_str(), " one two three four five  six ");
     }
 
     #[test]
     fn cursor_backspace_and_delete_use_grapheme_boundaries() {
         let mut field = TextField::default();
-        field.insert("Ае\u{301}👩‍🎤Б");
+        field.insert("Ae\u{301}👩‍🎤B");
         field.handle_key(KeyEvent::new_with_kind(
             KeyCode::Left,
             KeyModifiers::NONE,
             KeyEventKind::Repeat,
         ));
         assert!(field.handle_key(key(KeyCode::Backspace)));
-        assert_eq!(field.as_str(), "Ае\u{301}Б");
+        assert_eq!(field.as_str(), "Ae\u{301}B");
         assert!(field.handle_key(key(KeyCode::Backspace)));
-        assert_eq!(field.as_str(), "АБ");
+        assert_eq!(field.as_str(), "AB");
         field.handle_key(key(KeyCode::Home));
         assert!(field.handle_key(key(KeyCode::Delete)));
         field.handle_key(key(KeyCode::End));
-        field.insert("я");
-        assert_eq!(field.as_str(), "Бя");
+        field.insert("z");
+        assert_eq!(field.as_str(), "Bz");
     }
 
     #[test]
     fn viewport_follows_cursor_without_splitting_graphemes() {
         let mut field = TextField::default();
-        field.insert("abcd界е\u{301}");
-        assert_eq!(field.visible_parts(4), ("界е\u{301}", ""));
+        field.insert("abcd界e\u{301}");
+        assert_eq!(field.visible_parts(4), ("界e\u{301}", ""));
         field.handle_key(key(KeyCode::Home));
         assert_eq!(field.visible_parts(4), ("", "abc"));
         field.handle_key(key(KeyCode::Right));
-        field.insert("я");
-        assert_eq!(field.as_str(), "aяbcd界е\u{301}");
+        field.insert("z");
+        assert_eq!(field.as_str(), "azbcd界e\u{301}");
     }
 }

@@ -190,7 +190,7 @@ fn attach_lyrics_at(
                     path.extension()
                         .is_some_and(|ext| ext.eq_ignore_ascii_case(extension))
                 })
-                .ok_or_else(|| io::Error::other("Выбери файл .lrc или .txt"))?;
+                .ok_or_else(|| io::Error::other("Choose a .lrc or .txt file"))?;
             (read_lyrics_file(&path)?, extension)
         }
         AttachmentInput::Text(raw) => {
@@ -212,7 +212,7 @@ fn attach_lyrics_at(
         .collect();
     let clean = clean.trim_end();
     if clean.len() as u64 >= MAX_ATTACHMENT_BYTES || clean.trim().is_empty() {
-        return Err(io::Error::other("Нужен непустой текст размером до 512 КБ"));
+        return Err(io::Error::other("Lyrics must be non-empty and under 512 KB"));
     }
 
     let sidecar = audio_path.with_extension(extension);
@@ -226,7 +226,7 @@ fn attach_lyrics_at(
                 Ok(_) => {
                     return Err(io::Error::new(
                         io::ErrorKind::AlreadyExists,
-                        format!("Текст уже есть · {}", path.display()),
+                        format!("Lyrics already exist · {}", path.display()),
                     ));
                 }
                 Err(error)
@@ -257,7 +257,7 @@ fn attach_lyrics_at(
         Err(error) => return Err(error),
     };
     let state = parse_attachment(&contents, extension, in_cache)
-        .ok_or_else(|| io::Error::other("Текст не содержит строк"))?;
+        .ok_or_else(|| io::Error::other("Lyrics contain no lines"))?;
     Ok(SavedAttachment { path, state })
 }
 
@@ -273,9 +273,9 @@ fn read_lyrics_file(path: &Path) -> io::Result<String> {
         .take(MAX_ATTACHMENT_BYTES + 1)
         .read_to_end(&mut raw)?;
     if raw.len() as u64 > MAX_ATTACHMENT_BYTES {
-        return Err(io::Error::other("Файл текста больше 512 КБ"));
+        return Err(io::Error::other("Lyrics file is larger than 512 KB"));
     }
-    String::from_utf8(raw).map_err(|_| io::Error::other("Файл текста должен быть в UTF-8"))
+    String::from_utf8(raw).map_err(|_| io::Error::other("Lyrics file must be valid UTF-8"))
 }
 
 fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -308,7 +308,7 @@ fn load_local_lyrics(audio_path: &Path, track_id: TrackId, cache: &Path) -> Opti
 
 fn parse_attachment(raw: &str, extension: &str, in_cache: bool) -> Option<LyricsState> {
     let source = if in_cache {
-        format!("кэш · .{extension}")
+        format!("cache · .{extension}")
     } else {
         format!(".{extension}")
     };
@@ -333,14 +333,14 @@ fn load_embedded_lyrics(audio_path: &Path) -> Option<LyricsState> {
             if !parsed.is_empty() {
                 return Some(LyricsState::Synced {
                     lines: parsed,
-                    source: "теги".to_string(),
+                    source: "tags".to_string(),
                 });
             }
             let plain = split_plain_lines(text);
             if !plain.is_empty() {
                 return Some(LyricsState::Plain {
                     lines: plain,
-                    source: "теги".to_string(),
+                    source: "tags".to_string(),
                 });
             }
         }
@@ -413,7 +413,7 @@ fn fetch_lrclib(agent: &ureq::Agent, req: &LyricsRequest) -> Option<LyricsState>
     {
         let mut q = url.query_pairs_mut();
         q.append_pair("track_name", req.title.trim());
-        if !req.artist.trim().is_empty() && req.artist != "Неизвестный артист" {
+        if !req.artist.trim().is_empty() && req.artist != "Unknown artist" {
             q.append_pair("artist_name", req.artist.trim());
         }
         if !req.album.trim().is_empty() {
@@ -435,7 +435,7 @@ fn fetch_lrclib(agent: &ureq::Agent, req: &LyricsRequest) -> Option<LyricsState>
     let mut search_url = Url::parse("https://lrclib.net/api/search").ok()?;
     {
         let mut q = search_url.query_pairs_mut();
-        let query = if req.artist == "Неизвестный артист" || req.artist.trim().is_empty()
+        let query = if req.artist == "Unknown artist" || req.artist.trim().is_empty()
         {
             req.title.trim().to_string()
         } else {
@@ -614,10 +614,10 @@ mod tests {
     #[test]
     fn copies_and_reloads_synced_lyrics_without_overwriting_either_sidecar() {
         let dir = AttachmentDir::new();
-        let audio = dir.0.join("Песня.mp3");
+        let audio = dir.0.join("Song.mp3");
         let input = dir.0.join("source.LRC");
         let cache = dir.0.join("cache");
-        let lyrics = "[00:02.30]Первая строка\n[00:04.25]Вторая строка\n";
+        let lyrics = "[00:02.30]First line\n[00:04.25]Second line\n";
         fs::write(&input, lyrics).unwrap();
         let saved = attach_lyrics_at(
             &audio,
@@ -659,18 +659,18 @@ mod tests {
         let dir = AttachmentDir::new();
         let audio = dir.0.join("song.mp3");
         let cache = dir.0.join("cache");
-        let input = AttachmentInput::Text("\u{FEFF}Строка один\r\n\r\nСтрока два  ".into());
+        let input = AttachmentInput::Text("\u{FEFF}Line one\r\n\r\nLine two  ".into());
         let saved = attach_lyrics_at(&audio, 7, input, &cache, write_new_file).unwrap();
         assert_eq!(saved.path, audio.with_extension("txt"));
         assert_eq!(
             fs::read_to_string(saved.path).unwrap(),
-            "Строка один\n\nСтрока два\n"
+            "Line one\n\nLine two\n"
         );
         let Some(LyricsState::Plain { lines, source }) = load_local_lyrics(&audio, 7, &cache)
         else {
             panic!("expected plain lyrics");
         };
-        assert_eq!(lines, ["Строка один", "", "Строка два"]);
+        assert_eq!(lines, ["Line one", "", "Line two"]);
         assert_eq!(source, ".txt");
     }
 
@@ -682,7 +682,7 @@ mod tests {
         let existing_cache = cache.join("0000000000000007.json");
         fs::create_dir(&cache).unwrap();
         fs::write(&existing_cache, b"online cache").unwrap();
-        let input = AttachmentInput::Text("[00:05]Уже звучит".into());
+        let input = AttachmentInput::Text("[00:05]Already playing".into());
         let saved = attach_lyrics_at(&audio, 7, input, &cache, |path, bytes| {
             if path.starts_with(&cache) {
                 write_new_file(path, bytes)
@@ -693,7 +693,7 @@ mod tests {
         .unwrap();
         assert_eq!(saved.path, attached_cache_path(&cache, 7, "lrc"));
         assert!(
-            matches!(load_local_lyrics(&audio, 7, &cache), Some(LyricsState::Synced { source, .. }) if source == "кэш · .lrc")
+            matches!(load_local_lyrics(&audio, 7, &cache), Some(LyricsState::Synced { source, .. }) if source == "cache · .lrc")
         );
         assert!(!audio.with_extension("lrc").exists());
         assert_eq!(fs::read(existing_cache).unwrap(), b"online cache");
@@ -701,13 +701,13 @@ mod tests {
 
     #[test]
     fn parses_lrc_with_bom_offset_and_multi_timestamps() {
-        let lrc = "\u{FEFF}[offset:500]\n[00:10.00][00:25.50]Припев\n[00:05.250]Первая строка\n";
+        let lrc = "\u{FEFF}[offset:500]\n[00:10.00][00:25.50]Chorus\n[00:05.250]First line\n";
         let lines = parse_lrc(lrc);
         assert_eq!(lines.len(), 3);
         assert_eq!(lines[0].time_ms, 4_750);
-        assert_eq!(lines[0].text, "Первая строка");
+        assert_eq!(lines[0].text, "First line");
         assert_eq!(lines[1].time_ms, 9_500);
-        assert_eq!(lines[1].text, "Припев");
+        assert_eq!(lines[1].text, "Chorus");
         assert_eq!(lines[2].time_ms, 25_000);
 
         let state = LyricsState::Synced {

@@ -265,7 +265,7 @@ pub fn mode_buttons(app: &App, view: String) -> Vec<(String, HitAction)> {
         ),
     ];
     if app.view_mode.is_centered_zen() {
-        buttons.push(("h:руки".into(), HitAction::ToggleZenHands));
+        buttons.push(("h:hands".into(), HitAction::ToggleZenHands));
     }
     buttons
 }
@@ -471,7 +471,7 @@ mod tests {
         for (width, height) in [(80, 24), (120, 36)] {
             let (mut app, _commands, _events) = App::for_test(AppConfig::default());
             app.lyrics = LyricsState::Plain {
-                lines: vec!["Проверка текста".into()],
+                lines: vec!["Lyrics check".into()],
                 source: "fixture".into(),
             };
             app.analyzer.frame_mut().peaks.fill(0.98);
@@ -556,7 +556,7 @@ mod tests {
                             let text: String =
                                 buffer.content().iter().map(|cell| cell.symbol()).collect();
                             assert_eq!(
-                                text.contains("Проверка текста"),
+                                text.contains("Lyrics check"),
                                 matches!(view, PlayerView::CoverLyrics | PlayerView::SideLyrics)
                             );
                             assert!(app.hitboxes.target(&HitAction::PlayerView).is_some());

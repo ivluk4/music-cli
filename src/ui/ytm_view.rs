@@ -28,11 +28,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         .as_deref()
         .or(app
             .ytm_audio_waiting()
-            .then_some("Жду ответа аудиосервера YouTube…"))
+            .then_some("Waiting for YouTube audio server…"))
         .or(app.ytm_download_status())
         .or(app.ytm.helper_error.as_deref())
-        .or(app.ytm.helper_installing.then_some("Установка yt-dlp…"))
-        .or(app.ytm.account.pending().then_some("Запрос аккаунта…"))
+        .or(app.ytm.helper_installing.then_some("Installing yt-dlp…"))
+        .or(app.ytm.account.pending().then_some("Checking account…"))
         .or(app.ytm.pagination_status.message())
         .or(app.status_msg.as_ref().map(|(message, _)| message.as_str()));
     let [search, hero, page, mood_row, grid, footer] = Layout::vertical([
@@ -57,7 +57,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     if search.right().saturating_sub(search_rect.right()) >= 15 && search.height >= 2 {
         let rect = Rect::new(search.right() - 15, search.y + 1, 15, 1);
         frame.render_widget(
-            Paragraph::new("F5 Коллекции").style(Style::new().fg(ACCENT)),
+            Paragraph::new("F5 Collections").style(Style::new().fg(ACCENT)),
             rect,
         );
         app.hitboxes.add(rect, HitAction::YtmCollections);
@@ -68,7 +68,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         if back {
             let rect = Rect::new(page.x, page.y, 9, page.height).intersection(page);
             frame.render_widget(
-                Paragraph::new("← Назад").style(Style::new().fg(ACCENT)),
+                Paragraph::new("← Back").style(Style::new().fg(ACCENT)),
                 rect,
             );
             app.hitboxes.add(rect, HitAction::YtmBack);
@@ -102,7 +102,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         let message = if matches!(app.ytm.current.target, BrowseTarget::Search(_))
             && app.ytm.current.status == crate::core::ytm::model::YtmShelfStatus::RateLimited
         {
-            "Поиск ограничен YouTube. Попробуй позже"
+            "YouTube rate-limited search. Try again later"
         } else {
             message
         };
@@ -116,7 +116,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         if grid.height >= 2 && app.can_retry_ytm_search_as_guest() {
             let rect = centered(Rect::new(grid.x, grid.y + 1, grid.width, 1), 40);
             frame.render_widget(
-                Paragraph::new("F6 · Повторить поиск как гость")
+                Paragraph::new("F6 · Retry search as guest")
                     .centered()
                     .style(Style::new().fg(ACCENT)),
                 rect,
@@ -135,7 +135,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
             40,
         );
         frame.render_widget(
-            Paragraph::new("Войти в аккаунт · Настройки")
+            Paragraph::new("Sign in · Settings")
                 .centered()
                 .style(Style::new().fg(ACCENT)),
             link,
@@ -168,7 +168,7 @@ fn draw_search(frame: &mut Frame, app: &mut App, area: Rect) {
             Span::raw(after),
         ])
     } else if search.as_str().is_empty() {
-        Line::styled(" / поиск…", Style::new().fg(DIM))
+        Line::styled(" / search…", Style::new().fg(DIM))
     } else {
         Line::from(format!(
             " / {}",
@@ -187,7 +187,7 @@ fn draw_wave(frame: &mut Frame, app: &mut App, area: Rect) {
     let focused = app.ytm.current.wave_focused && !app.search_focused;
     let style = Style::new().fg(ACCENT).add_modifier(Modifier::BOLD);
     let border = Style::new().fg(if focused { ACCENT } else { EDGE });
-    let button = Paragraph::new("▶ Моя волна")
+    let button = Paragraph::new("▶ My Vibe")
         .centered()
         .style(style)
         .block(Block::bordered().border_style(border));
@@ -411,7 +411,7 @@ fn draw_card(
             clip(item.title(), area.width, title_style),
             clip(
                 if pending {
-                    "Ожидает подтверждения…"
+                    "Awaiting confirmation…"
                 } else {
                     item.subtitle()
                 },
@@ -490,7 +490,7 @@ mod tests {
             assert_eq!(
                 split_tabs,
                 [
-                    Rect::new(0, 0, 11, 1),
+                    Rect::new(0, 0, 7, 1),
                     Rect::new(14, 0, 9, 1),
                     Rect::new(26, 0, 7, 1)
                 ]
@@ -530,17 +530,17 @@ mod tests {
                     .contains(Modifier::BOLD | Modifier::UNDERLINED)
             );
             for label in [
-                "1 локальные",
+                "1 local",
                 "2 youtube",
-                "3 радио",
-                "поиск…",
-                "▶ Моя волна",
+                "3 radio",
+                "search…",
+                "▶ My Vibe",
                 "Track 0",
                 "Track 5",
             ] {
                 assert!(screen.contains(label), "{width} {label}");
             }
-            assert!(!screen.contains("Навигатор"));
+            assert!(!screen.contains("Navigator"));
             let target = |action| app.hitboxes.target(&action).unwrap().rect;
             let search = target(HitAction::Search);
             let wave = target(HitAction::YtmWave);

@@ -46,6 +46,6 @@ pub fn spawn() -> (Sender<CatalogRequest>, Receiver<CatalogResponse>) {
                 }
             }
         })
-        .expect("Не удалось запустить поток каталога");
+        .expect("Failed to start catalog thread");
     (tx, rx)
 }

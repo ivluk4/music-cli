@@ -87,7 +87,7 @@ impl Form {
 
     pub fn choices(&self) -> &'static [&'static str] {
         match self.kind {
-            FormKind::OAuth => &["Чтение и запись", "Только чтение"],
+            FormKind::OAuth => &["Read and write", "Read-only"],
             FormKind::Browser => &["Firefox", "Chrome", "Edge", "Vivaldi"],
             FormKind::File | FormKind::Create => &[],
         }
@@ -103,9 +103,9 @@ impl Form {
     pub fn labels(&self) -> &'static [&'static str] {
         match self.kind {
             FormKind::OAuth => &["Client ID", "Client secret"],
-            FormKind::Browser => &["Профиль браузера (необязательно)", "Номер аккаунта Google"],
-            FormKind::File => &["Путь к cookies.txt", "Номер аккаунта Google"],
-            FormKind::Create => &["Название приватного плейлиста"],
+            FormKind::Browser => &["Browser profile (optional)", "Google account index"],
+            FormKind::File => &["Path to cookies.txt", "Google account index"],
+            FormKind::Create => &["Private playlist name"],
         }
     }
 }
@@ -142,7 +142,7 @@ impl Login {
             Self::Restore(dir) => {
                 let Some(stored) = SecretStore::new(&dir)
                     .load()
-                    .map_err(|_| "Не удалось восстановить сессию YouTube")?
+                    .map_err(|_| "Failed to restore YouTube session")?
                 else {
                     return Ok(None);
                 };
@@ -150,7 +150,7 @@ impl Login {
             }
         };
         if cancel.load(Ordering::Acquire) {
-            return Err("Вход отменён");
+            return Err("Sign-in cancelled");
         }
         Session::verify(agent, stored, cancel).map(Some)
     }
@@ -243,7 +243,7 @@ impl App {
             self.persist_config();
             if self.config_save_error.is_some() {
                 self.config.ytm_save_session = !self.config.ytm_save_session;
-                self.ytm.account.status = Some("Не удалось сохранить настройку сессии");
+                self.ytm.account.status = Some("Failed to save session setting");
                 return;
             }
             self.save_ytm_session();
@@ -289,7 +289,7 @@ impl App {
                 Ok(())
             };
             if result.is_err() {
-                account.status = Some("Не удалось обновить сохранённую сессию");
+                account.status = Some("Failed to update saved session");
             }
         }
     }
@@ -322,7 +322,7 @@ impl App {
             .spawn(move || job(innertube::agent(), tx))
             .is_err()
         {
-            self.ytm.account.status = Some("Не удалось запустить запрос YouTube");
+            self.ytm.account.status = Some("Failed to start YouTube request");
             return false;
         }
         self.ytm.account.status = None;
@@ -350,8 +350,8 @@ impl App {
         }
         self.replace_ytm_session(Session::Guest);
         self.ytm.account.status = match self.ytm.account.store().map(|store| store.clear()) {
-            Some(Err(_)) => Some("Сессия завершена. Повторный выход попробует удалить её файл"),
-            _ => Some("Сессия завершена"),
+            Some(Err(_)) => Some("Session ended. Signing out again will try to delete its file"),
+            _ => Some("Session ended"),
         };
     }
 
@@ -361,7 +361,7 @@ impl App {
         {
             cancel.store(true, Ordering::Release);
             self.ytm.account.job = None;
-            self.ytm.account.status = Some("Вход отменён");
+            self.ytm.account.status = Some("Sign-in cancelled");
         }
         self.ytm.account.dialog = None;
         self.hitboxes.invalidate();
@@ -394,7 +394,7 @@ impl App {
             ..
         }) = self.ytm.selected().cloned()
         else {
-            self.set_status("Выбери трек");
+            self.set_status("Select a track");
             return;
         };
         match action {
@@ -413,7 +413,7 @@ impl App {
                         occurrence,
                     });
                 } else {
-                    self.set_status("Открой плейлист с редактируемыми записями");
+                    self.set_status("Open a playlist with editable entries");
                 }
             }
             CollectionAction::Like | CollectionAction::Unlike => {
@@ -455,7 +455,7 @@ impl App {
                             ),
                             true,
                         ),
-                    FormKind::OAuth => invalid(self, form, "Введи Client ID и Client secret"),
+                    FormKind::OAuth => invalid(self, form, "Enter Client ID and Client secret"),
                     FormKind::Create
                         if !field(0).is_empty()
                             && field(0).chars().count() <= 150
@@ -464,11 +464,11 @@ impl App {
                         self.start_ytm_edit(Mutation::Create(field(0).into()))
                     }
                     FormKind::Create => {
-                        invalid(self, form, "Введи название до 150 символов, без < и >")
+                        invalid(self, form, "Enter a name up to 150 characters, without < or >")
                     }
                     FormKind::File | FormKind::Browser => {
                         let Ok(user) = field(1).parse::<u16>() else {
-                            return invalid(self, form, "Укажи номер аккаунта, по умолчанию 0");
+                            return invalid(self, form, "Enter account index, default is 0");
                         };
                         if matches!(form.kind, FormKind::Browser) {
                             self.ytm.account.dialog = Some(Dialog::ConfirmBrowser {
@@ -479,7 +479,7 @@ impl App {
                         } else {
                             let path = form.fields[0].path_on_submit();
                             if path.is_empty() {
-                                return invalid(self, form, "Укажи путь к cookies.txt");
+                                return invalid(self, form, "Enter path to cookies.txt");
                             }
                             self.start_ytm_login(
                                 Login::File(crate::config::expand_user_path(path), user),
@@ -552,7 +552,7 @@ impl App {
                     self.ytm.account.job = None;
                     self.ytm.account.login_cancel = None;
                     self.ytm.account.pending_edit = None;
-                    self.ytm.account.status = Some("Запрос аккаунта завершился без ответа");
+                    self.ytm.account.status = Some("Account request finished with no response");
                     return;
                 }
             };
@@ -592,21 +592,21 @@ impl App {
                     });
                 }
                 AccountEvent::Lists(_, _) => {
-                    self.set_status("Не удалось выбрать плейлист. Проверь библиотеку")
+                    self.set_status("Failed to select playlist. Check your library")
                 }
                 AccountEvent::Edited(action, result) => {
                     self.ytm.account.uncertain.retain(|(old, _)| old != &action);
                     let message = match result {
                         EditResult::Confirmed => {
                             self.refresh_ytm_after_edit(&action);
-                            "Изменение подтверждено"
+                            "Change confirmed"
                         }
                         EditResult::Uncertain(before) => {
                             self.ytm.account.uncertain.push((action, before));
-                            "Ответ не подтверждён. Повтор проверит коллекцию без записи"
+                            "Response not confirmed. Retrying will check the collection without writing"
                         }
                         EditResult::Failed(status) => {
-                            self.set_status(status.message().unwrap_or("Изменение не выполнено"));
+                            self.set_status(status.message().unwrap_or("Change failed"));
                             continue;
                         }
                     };

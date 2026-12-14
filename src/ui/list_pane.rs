@@ -43,14 +43,14 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
 fn draw_search_and_sort(frame: &mut Frame, app: &mut App, area: Rect) {
     let right_hint = match app.active_tab {
         SourceTab::Local => format!(
-            "сорт: {} {}",
+            "sort: {} {}",
             app.config.sort_field.label().to_lowercase(),
             app.config.sort_dir.arrow()
         ),
         SourceTab::YouTube => unreachable!(),
-        SourceTab::Radio => "enter: играть · b: ★".to_string(),
-        SourceTab::Yandex => "L: вход · F1-F4 · enter".to_string(),
-        SourceTab::SoundCloud => "L: вход · F1-F3 · enter".to_string(),
+        SourceTab::Radio => "enter: play · b: ★".to_string(),
+        SourceTab::Yandex => "L: sign in · F1-F4 · enter".to_string(),
+        SourceTab::SoundCloud => "L: sign in · F1-F3 · enter".to_string(),
     };
     let right_w = cells(&right_hint).saturating_add(1);
 
@@ -65,11 +65,11 @@ fn draw_search_and_sort(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     let placeholder = match app.active_tab {
-        SourceTab::Local => "/ поиск в списке...",
-        SourceTab::YouTube => "/ поиск youtube или ссылка + enter...",
-        SourceTab::Radio => "/ поиск радио (жанр / url) + enter...",
-        SourceTab::Yandex => "/ поиск в Яндекс Музыке + enter...",
-        SourceTab::SoundCloud => "/ поиск SoundCloud или ссылка + enter...",
+        SourceTab::Local => "/ filter list...",
+        SourceTab::YouTube => "/ search youtube or paste link + enter...",
+        SourceTab::Radio => "/ search radio (genre / url) + enter...",
+        SourceTab::Yandex => "/ search Yandex Music + enter...",
+        SourceTab::SoundCloud => "/ search SoundCloud or paste link + enter...",
     };
 
     let field = app.search_field();
@@ -176,7 +176,7 @@ fn draw_local(frame: &mut Frame, app: &mut App, mut area: Rect) {
             app,
             line,
             line.x,
-            "F5 Играть папку",
+            "F5 Play folder",
             Style::default().fg(Color::Cyan),
             Some(HitAction::PlayFolder),
         );
@@ -221,11 +221,11 @@ fn draw_local_list(frame: &mut Frame, app: &mut App, area: Rect) {
     }
     if app.local_rows.is_empty() {
         let msg = if app.scanning {
-            "сканируем папку с музыкой..."
+            "scanning music folder..."
         } else if !app.search_field().as_str().is_empty() {
-            "ничего не найдено"
+            "nothing found"
         } else {
-            "треков не найдено · нажми o → c чтобы выбрать папку"
+            "no tracks found · press o → c to choose a folder"
         };
         frame.render_widget(
             Paragraph::new(vec![
@@ -320,8 +320,8 @@ fn draw_local_list(frame: &mut Frame, app: &mut App, area: Rect) {
                 ]))
             } else {
                 let marker = match (&row.key, row.status) {
-                    (_, Some(EntryStatus::Missing)) => "Нет файла · ",
-                    (_, Some(EntryStatus::Unsupported)) => "Не поддерживается · ",
+                    (_, Some(EntryStatus::Missing)) => "Missing file · ",
+                    (_, Some(EntryStatus::Unsupported)) => "Unsupported · ",
                     (LocalRowKey::Back, _) => "← ",
                     (LocalRowKey::Open(LocalLocation::Folder(_)), _) => "▸ ",
                     (LocalRowKey::Open(LocalLocation::Imported(_)), _) => "≡ ",
@@ -357,9 +357,9 @@ fn draw_local_list(frame: &mut Frame, app: &mut App, area: Rect) {
 fn draw_radio_list(frame: &mut Frame, app: &mut App, area: Rect) {
     if app.radio_stations.is_empty() {
         let msg = if app.radio_busy {
-            "загружаю станции с radio-browser.info..."
+            "loading stations from radio-browser.info..."
         } else {
-            "нажми / чтобы найти радио (lofi, rock, synthwave) или вставить прямой url"
+            "press / to search radio (lofi, rock, synthwave) or paste a direct url"
         };
         frame.render_widget(
             Paragraph::new(vec![

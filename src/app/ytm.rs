@@ -255,7 +255,7 @@ impl App {
         {
             self.ytm.pending_page = None;
             self.ytm.current.status =
-                YtmShelfStatus::Failed("Каталог занят. Повтори запрос".into());
+                YtmShelfStatus::Failed("Catalog busy. Try again".into());
         }
     }
 
@@ -520,9 +520,9 @@ impl App {
             {
                 self.ytm.starting_wave = true;
                 self.ytm.pending_mix = Some(key);
-                self.set_status("Загружаю персональную «Мою волну»…");
+                self.set_status("Loading personal My Vibe…");
             } else {
-                self.set_status("Каталог занят. Повтори запуск «Моей волны»");
+                self.set_status("Catalog busy. Retry starting My Vibe");
             }
             return;
         }
@@ -554,7 +554,7 @@ impl App {
                 Some((item.clone(), wave_target(item.id.clone(), None)))
             });
         let Some((item, target)) = seed else {
-            self.set_status("Для «Моей волны» нужен доступный трек");
+            self.set_status("My Vibe requires an available track");
             return;
         };
         self.ytm.playback_error = None;
@@ -577,7 +577,7 @@ impl App {
         {
             self.ytm.pending_mix = Some(key);
         } else {
-            self.set_status("Не удалось загрузить продолжение «Моей волны»");
+            self.set_status("Failed to load more My Vibe tracks");
         }
     }
 
@@ -611,7 +611,7 @@ impl App {
             return;
         };
         if !self.ytm.mix_tokens.insert(continuation.token.0.clone()) {
-            self.set_status("YouTube Music повторил страницу «Моей волны»");
+            self.set_status("YouTube Music repeated the My Vibe page");
             return;
         }
         let key = self.ytm_key(continuation.target, self.queue.revision);
@@ -632,7 +632,7 @@ impl App {
                 }
             }
             Err(crossbeam_channel::TrySendError::Disconnected(_)) => {
-                self.set_status("Не удалось загрузить продолжение «Моей волны»")
+                self.set_status("Failed to load more My Vibe tracks")
             }
         }
     }
@@ -707,7 +707,7 @@ impl App {
                         });
                     if starting {
                         if tracks.is_empty() {
-                            self.set_status("Персональная «Моя волна» не вернула треки");
+                            self.set_status("Personal My Vibe returned no tracks");
                         } else {
                             self.start_queue(tracks, 0, true, continuation, true);
                         }
@@ -716,7 +716,7 @@ impl App {
                     self.queue.append(tracks);
                     self.queue.continuation = continuation;
                     if self.queue.remaining() == 0 && self.queue.continuation.is_none() {
-                        self.set_status("Новых треков в продолжении «Моей волны» нет");
+                        self.set_status("No new tracks in My Vibe continuation");
                     }
                     if waiting {
                         self.handle_track_ended();
@@ -727,7 +727,7 @@ impl App {
                 Err(status) => self.set_status(
                     status
                         .message()
-                        .unwrap_or("Продолжение «Моей волны» недоступно"),
+                        .unwrap_or("My Vibe continuation unavailable"),
                 ),
             }
         }
@@ -792,7 +792,7 @@ mod tests {
             result: Ok(YtmPage {
                 shelves: vec![
                     YtmShelf {
-                        title: "Лучший результат".into(),
+                        title: "Top result".into(),
                         items: vec![track(
                             "SampleID001",
                             "Night Drive".into(),

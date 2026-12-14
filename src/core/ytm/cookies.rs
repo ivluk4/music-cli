@@ -155,16 +155,16 @@ impl CookieJar {
         let mut text = String::new();
         fs::File::open(path)
             .and_then(|file| file.take(MAX_JAR + 1).read_to_string(&mut text))
-            .map_err(|_| "Не удалось прочитать cookies.txt")?;
+            .map_err(|_| "Failed to read cookies.txt")?;
         if text.len() as u64 > MAX_JAR {
-            return Err("Файл cookies.txt слишком большой");
+            return Err("cookies.txt file is too large");
         }
         let jar = Self::parse(text.trim_start_matches('\u{feff}'), unix_time(), auth_user);
         if jar
             .headers("/youtubei/v1/account/account_menu", unix_time())
             .is_none()
         {
-            return Err("В cookies.txt нет действующей сессии YouTube Music");
+            return Err("cookies.txt does not contain an active YouTube Music session");
         }
         Ok(jar)
     }
@@ -213,7 +213,7 @@ impl CookieJar {
 
     pub fn export(&self) -> Result<PrivateDir, &'static str> {
         let now = unix_time();
-        let dir = PrivateDir::temporary().map_err(|_| "Не удалось открыть каталог cookies")?;
+        let dir = PrivateDir::temporary().map_err(|_| "Failed to open cookies directory")?;
         let mut text = String::from("# Netscape HTTP Cookie File\n");
         for c in self.cookies.iter().filter(|c| c.valid(now)) {
             use std::fmt::Write as _;
@@ -227,7 +227,7 @@ impl CookieJar {
             );
         }
         write_private(&dir.path(), text.as_bytes())
-            .map_err(|_| "Не удалось записать временные cookies")?;
+            .map_err(|_| "Failed to write temporary cookies")?;
         Ok(dir)
     }
 }
@@ -258,9 +258,9 @@ fn import_error(stderr: &str) -> &'static str {
     .iter()
     .any(|needle| lower.contains(needle))
     {
-        "Браузер заблокировал базу cookies или её шифрование. Используй Firefox или импорт cookies.txt"
+        "Browser locked the cookies database or its encryption. Use Firefox or import cookies.txt"
     } else {
-        "yt-dlp не смог экспортировать cookies. Проверь браузер и профиль или импортируй cookies.txt"
+        "yt-dlp could not export cookies. Check the browser and profile or import cookies.txt"
     }
 }
 
@@ -274,7 +274,7 @@ pub fn from_browser(
     let deadline = Instant::now() + Duration::from_secs(8);
     let helper = find_yt_dlp(deadline, &|| cancel.load(Ordering::Acquire))
         .map_err(|error| error.message())?;
-    let temp = PrivateDir::temporary().map_err(|_| "Не удалось открыть каталог cookies")?;
+    let temp = PrivateDir::temporary().map_err(|_| "Failed to open cookies directory")?;
     let path = temp.path();
     let browser = browser.label().to_ascii_lowercase();
     let source = if profile.is_empty() {
@@ -282,7 +282,7 @@ pub fn from_browser(
     } else {
         format!("{browser}:{profile}")
     };
-    let (reader, writer) = std::io::pipe().map_err(|_| "Не удалось открыть канал импорта")?;
+    let (reader, writer) = std::io::pipe().map_err(|_| "Failed to open import pipe")?;
     let mut process = hidden_cmd(&helper.path)
         .args([
             "--ignore-config",
@@ -297,7 +297,7 @@ pub fn from_browser(
         .stdout(Stdio::null())
         .stderr(writer)
         .spawn()
-        .map_err(|_| "Не удалось запустить yt-dlp")?;
+        .map_err(|_| "Failed to launch yt-dlp")?;
     let diagnostics = std::thread::spawn(move || {
         let mut stderr = Vec::new();
         let mut reader = reader.take(64 * 1024);
@@ -310,7 +310,7 @@ pub fn from_browser(
         if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
             let _ = process.kill();
             let _ = process.wait();
-            return Err("Импорт cookies отменён или истекло время ожидания");
+            return Err("Cookie import cancelled or timed out");
         }
         match process.try_wait() {
             Ok(Some(status)) => break status,
@@ -318,13 +318,13 @@ pub fn from_browser(
             Err(_) => {
                 let _ = process.kill();
                 let _ = process.wait();
-                return Err("Не удалось дождаться экспорта cookies");
+                return Err("Failed to wait for cookie export");
             }
         }
     };
     let result = CookieJar::read(&path, auth_user);
     temp.close()
-        .map_err(|_| "Не удалось очистить временный экспорт cookies")?;
+        .map_err(|_| "Failed to clean up temporary cookie export")?;
     let stderr = diagnostics.join().unwrap_or_default();
     if result.is_err() && !status.success() {
         return Err(import_error(&String::from_utf8_lossy(&stderr)));

@@ -83,7 +83,7 @@ impl Replies {
         let background = self.background.unwrap_or(fallback);
         let unavailable = |reason| TerminalCaps::unavailable(reason, background);
         if !tty {
-            return unavailable("ввод или вывод без TTY");
+            return unavailable("stdin or stdout is not a TTY");
         }
         let protocol = if self.kitty {
             GraphicsProtocol::Kitty
@@ -92,7 +92,7 @@ impl Replies {
         } else if self.sixel {
             GraphicsProtocol::Sixel
         } else {
-            return unavailable("терминал не подтвердил Kitty, Sixel или iTerm2");
+            return unavailable("terminal did not confirm Kitty, Sixel, or iTerm2");
         };
         let cell = self
             .cell
@@ -103,7 +103,7 @@ impl Replies {
             })
             .or(geometry.fallback);
         if cell.is_none() {
-            return unavailable("размер ячейки неизвестен");
+            return unavailable("cell size unknown");
         }
         TerminalCaps {
             protocol,
@@ -710,7 +710,7 @@ mod tests {
     fn input_interleaved_with_probe_keeps_keys_mouse_and_paste() {
         let bytes = concat!(
             "G\x1b_Gi=31;OK\x1b\\\x1b[A\x1b]11;rgb:0c/0c/0c\x07\x1b[6;16;8t\x1b[<64;5;3M",
-            "\x1b[200~Песня \x1b[?64;4c\x1b]11;#ffffff\x07\x1b[201~"
+            "\x1b[200~Song \x1b[?64;4c\x1b]11;#ffffff\x07\x1b[201~"
         );
         let (replies, consumed) = split_replies(bytes.as_bytes());
         assert!(replies.kitty);
@@ -736,7 +736,7 @@ mod tests {
         );
         assert_eq!(
             events[3],
-            Event::Paste("Песня \x1b[?64;4c\x1b]11;#ffffff\x07".into())
+            Event::Paste("Song \x1b[?64;4c\x1b]11;#ffffff\x07".into())
         );
     }
 

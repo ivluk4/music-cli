@@ -1,20 +1,20 @@
-# Доверие к сборке Windows
+# Trusting the Windows Build
 
-Официальный `music.exe` собирается в GitHub Actions из открытого кода и выпускается без подписи Authenticode. SmartScreen учитывает репутацию издателя и конкретного хеша файла, поэтому новый бинарник может показать предупреждение. При антивирусной проверке на оценку также могут влиять запуск дочернего `yt-dlp`, HTTPS-соединения и вызовы Windows DPAPI. Плеер использует их для получения медиа и защиты своего файла сессии. Причину конкретного антивирусного срабатывания определяет отчёт соответствующего движка. [Как SmartScreen оценивает репутацию](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+The official `music.exe` is built in GitHub Actions from open-source code and released without an Authenticode signature. SmartScreen evaluates publisher reputation and the specific file hash, so a newly released binary may trigger a warning. Antivirus heuristics may also flag launching child `yt-dlp`, HTTPS requests, and Windows DPAPI calls—used by the player to fetch media and protect its session file. The exact reason for any antivirus detection is determined by that engine's report. [How SmartScreen evaluates reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
-## Когда читаются данные браузера
+## When Browser Data Is Read
 
-Плеер запускает `yt-dlp --cookies-from-browser` только после того, как ты выбираешь импорт из браузера, задаёшь профиль и отдельно подтверждаешь доступ. `yt-dlp` читает cookies выбранного профиля и пишет временный экспорт. Плеер отбирает из него действующие защищённые cookies разрешённых доменов и путей YouTube и Google, затем удаляет временный экспорт. При импорте `cookies.txt` читается выбранный тобой файл. Вход по коду и восстановление сохранённой сессии обходятся без чтения профиля браузера. В Windows сессия плеера хранится с шифрованием DPAPI текущего пользователя.
+The player runs `yt-dlp --cookies-from-browser` only after you explicitly choose browser import, specify a profile, and separately confirm access. `yt-dlp` reads cookies from the selected profile and writes a temporary export. The player extracts only valid secure cookies for allowed YouTube and Google domains and paths, then deletes the temporary export. When importing `cookies.txt`, only the file you selected is read. Device-code login and restoring a saved session do not read any browser profile. On Windows, the player session is stored encrypted with the current user's DPAPI.
 
-## Как проверить файл
+## How to Verify the File
 
-Скачай `music.exe` и `SHA256SUMS` с одной страницы релиза. В PowerShell из папки загрузки выполни:
+Download `music.exe` and `SHA256SUMS` from the same release page. In PowerShell inside your downloads folder, run:
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath .\music.exe
 Select-String -LiteralPath .\SHA256SUMS -Pattern '\s+music\.exe$'
 ```
 
-Сравни все 64 символа SHA-256. Совпадение подтверждает, что файл совпадает с опубликованным артефактом.
+Compare all 64 SHA-256 characters. A match confirms the file is identical to the published artifact.
 
-Для самостоятельной сборки открой исходники нужного релиза, запусти `cargo build --release --locked` в среде Rust MSVC и возьми `target\release\term-player.exe`.
+To build from source yourself, download the source archive for the release, run `cargo build --release --locked` in a Rust MSVC environment, and take `target\release\term-player.exe`.

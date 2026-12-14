@@ -1,233 +1,233 @@
-# Спецификация: `term-player` — терминальный Hi-Res аудиоплеер с ASCII-анимациями
+# Specification: `term-player` — Terminal Hi-Res Audio Player with ASCII Animations
 
-**Статус:** черновик спецификации на согласовании  
-**Папка проекта:** `проекты/term-player/`  
-**Платформа:** Windows (Windows Terminal, PowerShell; кроссплатформенный каркас на Rust)  
-**Стек:** Rust (`ratatui` + `crossterm` + `symphonia` + `cpal` + `rustfft` + `lofty` + `image` + `reqwest`)
-
----
-
-## 1. Цель и ключевой принцип архитектуры
-
-Сделать быстрый самодостаточный терминальный музыкальный плеер в одном `.exe`:
-- проигрывает локальную музыку в максимальном качестве (FLAC/WAV/ALAC до 24-bit/192 kHz, MP3/OGG/Opus/AAC) «из коробки» без установки кодеков и DLL;
-- поддерживает стриминг (YouTube / YouTube Music + прямые URL / интернет-радио);
-- рендерит обложки цветными ASCII-символами с плавными 30–60 fps анимациями, псевдо-свечением (ореолом) и прозрачностью/затуханием в стиле референсов (`butterfly.py`, `bloom3d.py`, `gods_hand.py`);
-- показывает живую визуализацию звука (FFT / волна) и синхронизированные субтитры (текст песен).
-
-**Важное архитектурное решение (страховка на случай перехода к GPU-окну):**  
-Движок жёстко разделяется на независимые модули:
-- `core/` — аудиодекодер, WASAPI-вывод, FFT-анализатор, библиотека, стриминг, LRC-субтитры, ASCII-буфер обложки (`Grid<AsciiCell>` с RGB, яркостью, псевдо-bloom и alpha);
-- `ui/` — отображение `ratatui` в реальном терминале.
-
-Если позже решим переехать на графическое GPU-окно с настоящим bloom-шейдером (Вариант А), весь `core/` останется без изменений — заменится только слой `ui/`.
+**Status:** Draft specification under review  
+**Project directory:** `projects/term-player/`  
+**Platform:** Windows (Windows Terminal, PowerShell; cross-platform Rust core)  
+**Stack:** Rust (`ratatui` + `crossterm` + `symphonia` + `cpal` + `rustfft` + `lofty` + `image` + `reqwest`)
 
 ---
 
-## 2. Интерфейс и экраны
+## 1. Goal and Core Architectural Principle
 
-### 2.1. Основной режим (Split View — по наброску пользователя)
-Левая колонка (~42% ширины) — плеер, правая колонка (~58% ширины) — библиотека и поиск.
+Build a fast, self-contained terminal music player in a single `.exe`:
+- plays local music at maximum quality (FLAC/WAV/ALAC up to 24-bit/192 kHz, MP3/OGG/Opus/AAC) out of the box without installing external codecs or DLLs;
+- supports streaming (YouTube / YouTube Music + direct URLs / internet radio);
+- renders album artwork with colored ASCII characters featuring smooth 30–60 fps animations, pseudo-glow (bloom halo), and transparency/fading in the style of the reference scripts (`butterfly.py`, `bloom3d.py`, `gods_hand.py`);
+- displays live audio visualization (FFT / waveform) and synchronized lyrics.
+
+**Key Architectural Decision (safeguard for migrating to a GPU window):**  
+The engine is strictly split into independent modules:
+- `core/` — audio decoder, WASAPI output, FFT analyzer, library, streaming, LRC lyrics, ASCII artwork buffer (`Grid<AsciiCell>` with RGB, brightness, pseudo-bloom, and alpha);
+- `ui/` — `ratatui` rendering in a real terminal.
+
+If we later decide to move to a graphical GPU window with a true bloom shader (Option A), all of `core/` remains unchanged — only the `ui/` layer is replaced.
+
+---
+
+## 2. Interface and Screens
+
+### 2.1. Main Mode (Split View — based on user sketch)
+Left column (~42% width) — player; right column (~58% width) — library and search.
 
 ```text
-┌────────── Плеер (~42%) ──────────┬──────── Библиотека (~58%) ────────┐
-│                                  │ [Локальные] [YouTube] [Радио]     │
-│        .::+*#%@%#*+::.           │ / Поиск...   [Сорт: Артист ▼]     │
+┌────────── Player (~42%) ─────────┬──────── Library (~58%) ───────────┐
+│                                  │ [Local]     [YouTube] [Radio]     │
+│        .::+*#%@%#*+::.           │ / Search...  [Sort: Artist ▼]     │
 │      .:+*#  (●)  #*+:.           │ ───────────────────────────────── │
 │        '::+*#%@%#*+::'           │ ▶ 01. Track One      FLAC 24/96   │
-│    [Диск · 3D · Проявл · Стат]   │   02. Track Two      FLAC 16/44   │
+│    [Disc · 3D · Reveal · Static] │   02. Track Two      FLAC 16/44   │
 │                                  │   03. Track Three    OPUS Stream  │
-│  ▂▅█▇▄▆█▅▃▂▁▂▄▆█▇▅▃  (FFT/Волна) │   04. Track Four     FLAC 16/44   │
+│  ▂▅█▇▄▆█▅▃▂▁▂▄▆█▇▅▃  (FFT/Wave)  │   04. Track Four     FLAC 16/44   │
 │                                  │   ...                             │
-│  АВТОР                           │                                   │
-│  НАЗВАНИЕ ТРЕКА   [FLAC 24/96]   │                                   │
+│  ARTIST                          │                                   │
+│  TRACK TITLE      [FLAC 24/96]   │                                   │
 │  -10  ⏮  ⏯  ⏭  +10   🔀 🔁 🔊85% │                                   │
 │  0:00 ━━━━━●━━━━━━━━━━━━━━ 1:50  │                                   │
 └──────────────────────────────────┴───────────────────────────────────┘
 ```
 
-- **Левая панель:**
-  1. **Обложка** (крупная, адаптивно масштабируется под высоту окна, с учётом пропорций ячейки шрифта терминала ~1:2).
-  2. **Визуализатор** прямо под обложкой (или скрываемый).
-  3. **Исполнитель** (приглушённый цвет) и **Название трека** (жирный/яркий, бегущая строка при длинном названии) + **бейдж формата** (`FLAC 24-bit/96kHz`, `OPUS 160k`).
-  4. **Панель кнопок:** `-10s`, `⏮`, `⏯`, `⏭`, `+10s`, индикаторы `Shuffle`, `Repeat (Off/All/One)`, `Громкость`. Все кнопки реагируют и на клики мышью, и на клавиши.
-  5. **Прогресс-бар:** `0:00 ━━━━━●━━━━━━━━━━ 1:50`, перемотка кликом мыши в любую точку полосы.
+- **Left pane:**
+  1. **Album art** (large, adaptively scaled to window height, accounting for the ~1:2 terminal font cell aspect ratio).
+  2. **Visualizer** directly below the album art (or hideable).
+  3. **Artist** (muted color) and **Track Title** (bold/bright, scrolling marquee for long titles) + **format badge** (`FLAC 24-bit/96kHz`, `OPUS 160k`).
+  4. **Button bar:** `-10s`, `⏮`, `⏯`, `⏭`, `+10s`, indicators for `Shuffle`, `Repeat (Off/All/One)`, `Volume`. All buttons respond to both mouse clicks and keyboard shortcuts.
+  5. **Progress bar:** `0:00 ━━━━━●━━━━━━━━━━ 1:50`, seek by clicking anywhere along the bar.
 
-- **Правая панель:**
-  1. **Вкладки источников:** `1` Локальные · `2` YouTube / Стриминг · `3` Радио / URL.
-  2. **Строка поиска (`/`)** и **индикатор сортировки (`s`)** + порядок (`↑`/`↓`).
-  3. **Список треков:** номер, название, артист, длительность, бейдж качества. Прокрутка колесом мыши и стрелками / `j`/`k`.
+- **Right pane:**
+  1. **Source tabs:** `1` Local · `2` YouTube / Streaming · `3` Radio / URL.
+  2. **Search bar (`/`)** and **sort indicator (`s`)** + order (`↑`/`↓`).
+  3. **Track list:** number, title, artist, duration, quality badge. Scrollable via mouse wheel and arrow keys / `j`/`k`.
 
-### 2.2. Режим «Фокус / Zen» (переключается по `Tab` или `F`)
-Список скрывается полностью, экран работает как медитативный визуальный плеер:
+### 2.2. "Focus / Zen" Mode (toggled with `Tab` or `F`)
+The list is hidden completely, turning the screen into a meditative visual player:
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────┐
 │                                                                      │
 │                       .::+*#%@@@@%#*+::.                             │
-│                     .:+*#%   (●)   %#*+:.   ← увеличенная обложка    │
-│                       '::+*#%@@@@%#*+::'      + псевдо-glow в бит    │
+│                     .:+*#%   (●)   %#*+:.   ← enlarged artwork       │
+│                       '::+*#%@@@@%#*+::'      + beat-synced glow     │
 │                                                                      │
-│                   предыдущая строка текста (тускло)                  │
-│                 ▶ ТЕКУЩАЯ СТРОКА ТЕКСТА (ярко + акцент)              │
-│                   следующая строка текста (тускло)                   │
+│                    previous lyric line (dim)                         │
+│                 ▶ CURRENT LYRIC LINE (bright + accent)               │
+│                      next lyric line (dim)                           │
 │                                                                      │
-│  АВТОР — НАЗВАНИЕ         0:00 ━━━━●━━━━━━━━ 1:50      [Tab: список] │
+│  ARTIST — TITLE           0:00 ━━━━●━━━━━━━━ 1:50      [Tab: list]   │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-- Поддерживает переключение под-раскладки в Zen-режиме (`L`):
-  - **Обложка по центру + 3–5 строк караоке-субтитров снизу** (по умолчанию);
-  - **Только огромная обложка + визуализатор** (если у трека нет текста или хочется чистый визуал);
-  - **Обложка слева + полный скролл-текст справа**.
+- Supports switching sub-layouts in Zen mode (`L`):
+  - **Centered artwork + 3–5 lines of karaoke lyrics below** (default);
+  - **Oversized artwork + visualizer only** (when a track has no lyrics or for pure visuals);
+  - **Artwork on the left + full scrolling lyrics on the right**.
 
 ---
 
-## 3. Обложки, ASCII-стиль, псевдо-свечение и анимации
+## 3. Artwork, ASCII Style, Pseudo-Glow, and Animations
 
-### 3.1. Визуальный стиль (адаптация референсов под терминал)
-Поскольку реальный терминал не умеет пиксельный GPU-шейдер `BLEND_ADD`, используем приёмы, максимально приближающие картинку к референсам (`butterfly.py` / `bloom3d.py` / `gods_hand.py`):
-- **Палитра плотности символов:** от тонких точек к плотным глифам: `` ` .,:;i1tfLCG08@# `` (или настраиваемые наборы: `ASCII Classic`, `Minimal Dots`, `Blocks/Shade ░▒▓█`, `Half-block ▀▄`).
-- **24-bit TrueColor + динамическая яркость:** цвет берётся напрямую из пикселей обложки, с лёгким повышением насыщенности для сочного свечения на чистом чёрном фоне `#000000`.
-- **Псевдо-bloom (ореол свечения):**
-  - вычисляем карту ярких пикселей обложки, делаем мягкое 2D-размытие (Gaussian/box blur 2–3 прохода) на сетке ячеек;
-  - пустые клетки вокруг ярких краёв обложки заполняются редкими символами (`.`, `:`, `·`) с пониженной интенсивностью цвета и приглушённым фоном/цветом текста — создаётся мягкий светящийся ореол;
-  - интенсивность ореола **мягко пульсирует в такт низким частотам (басу)** из FFT.
-- **Прозрачность / затухание (alpha):** моделируется блендингом RGB к цвету фона `#000000` + плавным понижением «веса» символа (`@` → `#` → `*` → `:` → `.` → ` `), благодаря чему края и частицы растворяются в темноте, как в референсах.
+### 3.1. Visual Style (adapting the references to the terminal)
+Since a real terminal does not support a pixel-level GPU `BLEND_ADD` shader, we use techniques that approximate the reference visuals (`butterfly.py` / `bloom3d.py` / `gods_hand.py`) as closely as possible:
+- **Character density palette:** from fine dots to dense glyphs: `` ` .,:;i1tfLCG08@# `` (or configurable sets: `ASCII Classic`, `Minimal Dots`, `Blocks/Shade ░▒▓█`, `Half-block ▀▄`).
+- **24-bit TrueColor + dynamic brightness:** colors are sampled directly from album art pixels, with a slight saturation boost for rich glow against a pure black `#000000` background.
+- **Pseudo-bloom (glow halo):**
+  - compute a bright-pixel map from the artwork and apply a soft 2D blur (2–3 passes of Gaussian/box blur) over the cell grid;
+  - empty cells around bright artwork edges are filled with sparse characters (`.`, `:`, `·`) at reduced color intensity and muted foreground/background colors, creating a soft luminous halo;
+  - halo intensity **gently pulses in sync with low frequencies (bass)** from the FFT.
+- **Transparency / fading (alpha):** simulated by blending RGB toward the `#000000` background and smoothly stepping down glyph "weight" (`@` → `#` → `*` → `:` → `.` → ` `), allowing edges and particles to dissolve into darkness as in the reference scripts.
 
-### 3.2. Режимы обложки (переключение по клавише `V`)
-1. **Винил / CD-диск (`Disc`):**
-   - круглая маска обложки + тёмное кольцо-ободок, лёгкие блики-канавки и центральное отверстие шпинделя;
-   - плавное 2D-вращение (33⅓ об/мин — настраиваемая скорость), останавливается с мягкой инерцией при паузе и раскручивается при старте.
-2. **Вращение вокруг своей оси (`Spin 3D`):**
-   - квадратная обложка вращается вокруг вертикальной оси Y в 3D с перспективой (`z`-координата), лёгким затемнением при повороте боком и тонким светящимся ребром на 90°;
-   - обратная сторона (180°–360°) может показывать либо зеркальную обложку, либо стилизованную «тыльную сторону» (логотип/формат/длительность или тот же арт с инверсным оттенком).
-3. **Статика + дыхание (`Static Glow`):**
-   - ровная цветная ASCII-обложка, дышащий ореол свечения в такт басу.
-4. **Переход при смене трека (как в `butterfly.py` / `bloom3d.py`):**
-   - ~0.6–0.9 с анимация сборки: символы проявляются из центра/случайных частиц с глитч-мерцанием и стабилизируются в новую обложку. (Можно отключить в настройках.)
+### 3.2. Artwork Modes (cycled with `V`)
+1. **Vinyl / CD Disc (`Disc`):**
+   - circular artwork mask + dark outer rim, subtle groove highlights, and center spindle hole;
+   - smooth 2D rotation (33⅓ RPM — configurable speed) that coasts down with soft inertia on pause and spins up on play.
+2. **3D Axis Rotation (`Spin 3D`):**
+   - square artwork rotates around the vertical Y-axis in 3D with perspective (`z`-coordinate), subtle darkening when angled sideways, and a thin glowing edge at 90°;
+   - the back face (180°–360°) can display either a mirrored cover or a stylized "back side" (logo/format/duration or the same art with an inverted tint).
+3. **Static + Breathing (`Static Glow`):**
+   - steady colored ASCII artwork with a breathing glow halo synced to the bass.
+4. **Track-Change Transition (like `butterfly.py` / `bloom3d.py`):**
+   - ~0.6–0.9 s assembly animation: characters materialize from the center or random particles with glitch shimmer and settle into the new cover. (Can be disabled in settings.)
 
-*(Примечание: для максимальной красоты в Windows Terminal пользователю стоит уменьшить шрифт терминала до ~8–10 pt или отдалить `Ctrl + колесо` — тогда сетка символов становится очень плотной, почти как в референсах. Покажем короткую подсказку в справке `?`.)*
-
----
-
-## 4. Визуализация музыки (переключение по клавише `E`)
-
-Снимаем сэмплы напрямую из кольцевого буфера воспроизводимого аудиопотока (без задержки относительно звука) → оконная функция Ханна → FFT (`rustfft`, 2048 сэмплов) → логарифмическое разбиение на полосы (20 Гц – 16 кГц) + сглаживание атаки/спада и пики-«шапочки».
-
-Режимы визуализации:
-1. **Спектр-столбики (EQ Bars):** вертикальные столбики (`▁▂▃▄▅▆▇█`), цвет градиентом из палитры текущей обложки (автоматическое извлечение доминирующих цветов обложки!) + падающие пики.
-2. **Симметричная волна / Осциллограмма (`Wave`):** живая осциллограмма через символы Braille (`⠀-⣿`) для высокого субпиксельного разрешения (2×4 точек в одной клетке!).
-3. **Круговой спектр вокруг диска (`Orbit` — в Zen-режиме / при достаточном размере):** лучи спектра расходятся от краёв вращающегося диска.
-4. **Выключен (`Off`)** — минимальная нагрузка на CPU.
+*(Note: for maximum visual fidelity in Windows Terminal, users should reduce the terminal font size to ~8–10 pt or zoom out with `Ctrl + wheel` — this makes the character grid very dense, close to the reference scripts. A short tip will be shown in the `?` help screen.)*
 
 ---
 
-## 5. Аудиодвижок и «из коробки»
+## 4. Music Visualization (cycled with `E`)
 
-- **Форматы (встроено нативно через `symphonia`, без внешних DLL):**
+Samples are tapped directly from the playback ring buffer (zero latency relative to audio) → Hann window → FFT (`rustfft`, 2048 samples) → logarithmic band binning (20 Hz – 16 kHz) + attack/decay smoothing and falling peak caps.
+
+Visualization modes:
+1. **Spectrum Bars (EQ Bars):** vertical bars (`▁▂▃▄▅▆▇█`), colored with a gradient from the current artwork's palette (automatic extraction of dominant cover colors!) + falling peaks.
+2. **Symmetric Waveform / Oscilloscope (`Wave`):** live waveform using Braille characters (`⠀-⣿`) for high sub-cell resolution (2×4 dots per cell!).
+3. **Circular Spectrum around Disc (`Orbit` — in Zen mode / when space allows):** spectrum rays radiate outward from the edges of the spinning disc.
+4. **Off (`Off`)** — minimal CPU usage.
+
+---
+
+## 5. Audio Engine and Out-of-the-Box Experience
+
+- **Formats (built-in natively via `symphonia`, no external DLLs):**
   FLAC, WAV, ALAC, MP3, OGG Vorbis, Opus, AAC / M4A.
-- **Вывод звука (`cpal` / WASAPI на Windows):**
-  - по умолчанию автоматически берёт системное устройство Windows (запускается сразу у любого пользователя без настройки);
-  - честное декодирование в 32-bit float / родную частоту дискретизации (поддержка 44.1 / 48 / 88.2 / 96 / 192 kHz, без лишнего ухудшения качества);
-  - в меню настроек (`O`): выбор конкретного аудиоустройства (например, ЦАП / IEM напрямую) + опция **WASAPI Exclusive** (бит-перфект, с безопасным фоллбэком на Shared, если устройство занято).
-- **Перемотка (`seek`), пауза, громкость, gapless-переход** к следующему треку.
-- **Обработка отсутствующей обложки:** поиск встроенной картинки в тегах (`lofty`) → файлы рядом (`cover.*`, `folder.*`, `front.*`) → если нет, процедурная генеративная ASCII-пластинка с цветом от хэша названия.
+- **Audio output (`cpal` / WASAPI on Windows):**
+  - defaults automatically to the Windows system default device (works immediately for any user without configuration);
+  - true decoding to 32-bit float / native sample rate (supports 44.1 / 48 / 88.2 / 96 / 192 kHz without unnecessary quality degradation);
+  - in the settings menu (`O`): select a specific audio device (e.g., DAC / IEM directly) + **WASAPI Exclusive** option (bit-perfect, with safe fallback to Shared if the device is busy).
+- **Seek, pause, volume, and gapless transition** to the next track.
+- **Missing artwork handling:** check embedded tag artwork (`lofty`) → nearby files (`cover.*`, `folder.*`, `front.*`) → if none found, a procedurally generated ASCII vinyl record colored from a hash of the track title.
 
 ---
 
-## 6. Библиотека, сортировка, перемешивание и стриминг
+## 6. Library, Sorting, Shuffle, and Streaming
 
-### 6.1. Локальная библиотека
-- Плеер открывает папку из аргумента командной строки, текущую папку с музыкой или сохранённую библиотеку. При первом запуске в Windows предлагает текущую папку и `%USERPROFILE%\Music`, если она существует.
-- Рекурсивное сканирование в фоновом потоке (UI не подвисает), кэш метаданных в `config/cache.json` для мгновенного повторного запуска.
-- **Сортировка (`S`, направление `Shift+S`):**
-  1. По названию (A–Z)
-  2. По исполнителю → альбому → номеру трека
-  3. По альбому
-  4. По дате добавления/изменения файла (новые сверху)
-  5. По длительности
-  6. По качеству (FLAC/Hi-Res сверху, по битрейту/разрядности)
-- **Перемешивание (`Z`):** честный Fisher-Yates shuffle (история назад работает корректно, текущий трек остаётся на месте).
-- **Повтор (`R`):** `Off` → `All` → `One`.
-- **Мгновенный фильтр/поиск (`/`):** живой поиск по названию, исполнителю, альбому и имени файла.
+### 6.1. Local Library
+- Opens the folder passed via CLI argument, the current music folder, or the saved library. On first launch on Windows, offers the current folder and `%USERPROFILE%\Music` if it exists.
+- Recursive scanning on a background thread (UI stays responsive), with metadata cached in `config/cache.json` for instant subsequent launches.
+- **Sorting (`S`, direction `Shift+S`):**
+  1. By title (A–Z)
+  2. By artist → album → track number
+  3. By album
+  4. By date added/modified (newest first)
+  5. By duration
+  6. By quality (FLAC/Hi-Res first, by bitrate/bit depth)
+- **Shuffle (`Z`):** true Fisher-Yates shuffle (back history works properly, current track stays in place).
+- **Repeat (`R`):** `Off` → `All` → `One`.
+- **Instant filter/search (`/`):** live search across title, artist, album, and filename.
 
-### 6.2. Стриминг (вкладки `YouTube` и `Радио`)
+### 6.2. Streaming (`YouTube` and `Radio` tabs)
 - **YouTube / YouTube Music:**
-  - поиск треков прямо из строки поиска во вкладке `YouTube`;
-  - получение прямой аудиоссылки максимального качества (`bestaudio`, обычно Opus 160 kbps / M4A) + обложки через `yt-dlp`;
-  - стриминг аудиопотока напрямую в декодер без скачивания всего файла целиком (плюс опция «Скачать трек в локальную папку» по `D`).
-  - **Портативность:** плеер ищет `yt-dlp.exe` сначала рядом с `term-player.exe`, затем в `PATH`. Если `yt-dlp.exe` не найден (например, скинули другу только `.exe`), во вкладке YouTube появляется кнопка **«Скачать yt-dlp.exe автоматически»** (тянет официальный релиз с GitHub в папку рядом с плеером). Вся локальная музыка и прямые потоки/радио работают вообще без `yt-dlp`.
-- **Интернет-радио / Прямые URL:**
-  - вставка любой прямой ссылки на поток (MP3/AAC/OGG/FLAC-радио или ссылка на YouTube-трек/плейлист);
-  - встроенный поиск бесплатных радиостанций через открытый API `radio-browser.info` + список избранных станций.
+  - search tracks directly from the search bar in the `YouTube` tab;
+  - fetch the highest-quality direct audio stream URL (`bestaudio`, typically Opus 160 kbps / M4A) + cover art via `yt-dlp`;
+  - stream audio directly into the decoder without downloading the entire file (plus an option to "Download track to local folder" via `D`).
+  - **Portability:** looks for `yt-dlp.exe` next to `term-player.exe` first, then in `PATH`. If `yt-dlp.exe` is missing (e.g., only the `.exe` was shared with a friend), the YouTube tab displays an **"Auto-download yt-dlp.exe"** button (fetches the official GitHub release into the player's directory). All local music and direct streams/radio work without `yt-dlp`.
+- **Internet Radio / Direct URLs:**
+  - paste any direct stream URL (MP3/AAC/OGG/FLAC radio or a YouTube track/playlist URL);
+  - built-in search for free radio stations via the open `radio-browser.info` API + favorite stations list.
 
 ---
 
-## 7. Субтитры (текст песен)
+## 7. Lyrics
 
-Источники (в порядке приоритета):
-1. Локальный файл `<имя_трека>.lrc` рядом с аудиофайлом (с таймкодами `[mm:ss.xx]`).
-2. Встроенные теги текста (`USLT` / `SYLT` / `LYRICS`) через `lofty`.
-3. Автоматический онлайн-запрос к открытому API **`lrclib.net`** по `(artist, title, album, duration)` — бесплатно, без API-ключей. Полученные `.lrc` кэшируются локально рядом в папке кэша, чтобы не дёргать сеть повторно.
-- Поддерживаются и синхронизированные (подсветка текущей строки по времени трека + автопрокрутка), и обычные несинхронизированные тексты (ручная прокрутка).
+Sources (in priority order):
+1. Local `<track_name>.lrc` file alongside the audio file (with `[mm:ss.xx]` timestamps).
+2. Embedded lyric tags (`USLT` / `SYLT` / `LYRICS`) via `lofty`.
+3. Automatic online lookup via the open **`lrclib.net`** API by `(artist, title, album, duration)` — free, no API keys required. Fetched `.lrc` files are cached locally in the cache directory to avoid repeated network calls.
+- Supports both synchronized lyrics (current line highlighted by track timestamp + auto-scroll) and plain unsynchronized lyrics (manual scroll).
 
 ---
 
-## 8. Управление (клавиатура + мышь)
+## 8. Controls (Keyboard + Mouse)
 
-| Действие | Клавиша | Мышь |
+| Action | Key | Mouse |
 |---|---|---|
-| Пауза / Пуск | `Space` | Клик по `⏯` |
-| Следующий / Предыдущий трек | `N` / `P` или `Shift+→` / `Shift+←` | Клик по `⏭` / `⏮` |
-| Перемотка −10с / +10с | `←` / `→` | Клик по `-10` / `+10` или по прогресс-бару |
-| Громкость − / + | `-` / `+` (или `[` / `]`) | Колесо мыши над ползунком громкости |
-| Переключить режим обложки (Диск / 3D / Статика) | `V` | Клик по подписи режима |
-| Переключить визуализатор (Bars / Wave / Orbit / Off) | `E` | Клик по визуализатору |
-| Режим «Фокус / Zen» (обложка + субтитры) | `Tab` или `F` | Клик по иконке `[Zen]` |
-| Раскладка субтитров в Zen | `L` | — |
-| Перемешивание / Повтор | `Z` / `R` | Клик по `🔀` / `🔁` |
-| Сортировка / направление | `S` / `Shift+S` | Клик по `[Сорт: ...]` |
-| Поиск (локальный или YouTube) | `/` | Клик по строке поиска |
-| Вкладки (Локальные / YouTube / Радио) | `1` / `2` / `3` | Клик по вкладке |
-| Настройки (папки, ЦАП/WASAPI, набор символов) | `O` | Клик по `[⚙]` |
-| Справка / Выход | `?` / `Q` | — |
+| Play / Pause | `Space` | Click `⏯` |
+| Next / Previous track | `N` / `P` or `Shift+→` / `Shift+←` | Click `⏭` / `⏮` |
+| Seek −10s / +10s | `←` / `→` | Click `-10` / `+10` or progress bar |
+| Volume − / + | `-` / `+` (or `[` / `]`) | Mouse wheel over volume slider |
+| Cycle artwork mode (Disc / 3D / Static) | `V` | Click mode label |
+| Cycle visualizer (Bars / Wave / Orbit / Off) | `E` | Click visualizer |
+| "Focus / Zen" mode (artwork + lyrics) | `Tab` or `F` | Click `[Zen]` icon |
+| Lyrics layout in Zen mode | `L` | — |
+| Shuffle / Repeat | `Z` / `R` | Click `🔀` / `🔁` |
+| Sort / direction | `S` / `Shift+S` | Click `[Sort: ...]` |
+| Search (local or YouTube) | `/` | Click search bar |
+| Tabs (Local / YouTube / Radio) | `1` / `2` / `3` | Click tab |
+| Settings (folders, DAC/WASAPI, glyph set) | `O` | Click `[⚙]` |
+| Help / Quit | `?` / `Q` | — |
 
 ---
 
-## 9. Структура проекта (`проекты/term-player/`)
+## 9. Project Structure (`projects/term-player/`)
 
 ```text
-проекты/term-player/
-├── SPEC.md                 ← эта спецификация
+projects/term-player/
+├── SPEC.md                 ← this specification
 ├── Cargo.toml
 ├── src/
-│   ├── main.rs             ← точка входа, CLI-аргументы, главный цикл 30–60 fps
-│   ├── config.rs           ← настройки, сохранённые папки, кэш
+│   ├── main.rs             ← entry point, CLI args, main 30–60 fps loop
+│   ├── config.rs           ← settings, saved folders, cache
 │   ├── core/
-│   │   ├── audio.rs        ← декодер symphonia + вывод cpal/WASAPI + seek + ringbuffer
-│   │   ├── fft.rs          ← реальный FFT-спектр, полосы, детектор баса, осциллограмма
-│   │   ├── library.rs      ← сканер папок, теги lofty, сортировка, shuffle, поиск
-│   │   ├── stream.rs       ← yt-dlp интеграция, авто-скачивание yt-dlp, radio-browser
-│   │   ├── lyrics.rs       ← парсер LRC, чтение тегов, клиент lrclib.net
-│   │   └── art.rs          ← загрузка обложек, ASCII-буфер, 2D-диск, 3D-ось, псевдо-bloom, проявление
+│   │   ├── audio.rs        ← symphonia decoder + cpal/WASAPI output + seek + ringbuffer
+│   │   ├── fft.rs          ← real-time FFT spectrum, bands, bass detector, waveform
+│   │   ├── library.rs      ← folder scanner, lofty tags, sorting, shuffle, search
+│   │   ├── stream.rs       ← yt-dlp integration, yt-dlp auto-download, radio-browser
+│   │   ├── lyrics.rs       ← LRC parser, tag reader, lrclib.net client
+│   │   └── art.rs          ← artwork loader, ASCII buffer, 2D disc, 3D axis, pseudo-bloom, reveal
 │   └── ui/
-│       ├── mod.rs          ← менеджер экранов (Split / Zen / Settings / Help)
-│       ├── player_pane.rs  ← левая колонка (обложка, визуализатор, кнопки, прогресс)
-│       ├── list_pane.rs    ← правая колонка (вкладки, поиск, сортировка, список)
-│       └── zen_view.rs     ← центральная обложка + караоке-субтитры
-└── dist/                   ← собранный release .exe (и опционально yt-dlp.exe для переноса)
+│       ├── mod.rs          ← screen manager (Split / Zen / Settings / Help)
+│       ├── player_pane.rs  ← left column (artwork, visualizer, buttons, progress)
+│       ├── list_pane.rs    ← right column (tabs, search, sort, track list)
+│       └── zen_view.rs     ← centered artwork + karaoke lyrics
+└── dist/                   ← built release .exe (and optionally yt-dlp.exe for portability)
 ```
 
 ---
 
-## 10. Этапы реализации
+## 10. Implementation Phases
 
-- **Этап 1 — Ядро звука и базовый TUI (MVP):**
-  Настройка проекта Rust, сканер локальной библиотеки, декодирование FLAC/WAV/MP3/Opus через `symphonia` + вывод WASAPI через `cpal`, основной двухколоночный экран, кнопки `-10 < || > +10`, прогресс-бар, клики мышью, сортировка, shuffle, поиск.
-- **Этап 2 — Обложки, ASCII-движок и визуализация:**
-  Модуль `core/art.rs`: TrueColor ASCII-рендерер, псевдо-bloom с реакцией на бас, 3 режима (Винил-диск, 3D-вращение вокруг оси, Статика) + анимация сборки при смене трека; `core/fft.rs`: столбики EQ, Braille-волна, круговой спектр.
-- **Этап 3 — Режим «Фокус / Zen» и субтитры:**
-  Экран без списка, крупная обложка по центру, парсер `.lrc` + теги + автопоиск `lrclib.net`, караоке-подсветка строк.
-- **Этап 4 — Стриминг и полировка «из коробки»:**
-  Вкладки `YouTube` (поиск, воспроизведение, авто-скачивание `yt-dlp.exe`) и `Радио` (`radio-browser.info` + прямые URL), выбор аудиоустройства / WASAPI Exclusive, сборка релизного `.exe` (`--release` + LTO) и проверка запуска.
+- **Phase 1 — Audio Core and Basic TUI (MVP):**
+  Rust project setup, local library scanner, FLAC/WAV/MP3/Opus decoding via `symphonia` + WASAPI output via `cpal`, main two-column screen, `-10 < || > +10` buttons, progress bar, mouse clicks, sorting, shuffle, search.
+- **Phase 2 — Artwork, ASCII Engine, and Visualization:**
+  `core/art.rs` module: TrueColor ASCII renderer, bass-reactive pseudo-bloom, 3 modes (Vinyl disc, 3D axis spin, Static) + track-change assembly animation; `core/fft.rs`: EQ bars, Braille wave, circular orbit spectrum.
+- **Phase 3 — "Focus / Zen" Mode and Lyrics:**
+  Listless screen, large centered artwork, `.lrc` parser + embedded tags + `lrclib.net` auto-lookup, karaoke line highlighting.
+- **Phase 4 — Streaming and Out-of-the-Box Polish:**
+  `YouTube` (search, playback, `yt-dlp.exe` auto-download) and `Radio` (`radio-browser.info` + direct URLs) tabs, audio device selection / WASAPI Exclusive, release `.exe` build (`--release` + LTO) and launch verification.

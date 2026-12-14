@@ -17,7 +17,7 @@ pub fn page(endpoint: &str, root: &Value) -> Result<YtmPage, YtmShelfStatus> {
     }
     if let Some(code) = code {
         return Err(YtmShelfStatus::Failed(format!(
-            "Каталог YouTube Music: ошибка {code}"
+            "YouTube Music catalog: error {code}"
         )));
     }
     let mut output = YtmPage::default();
@@ -35,8 +35,8 @@ pub fn page(endpoint: &str, root: &Value) -> Result<YtmPage, YtmShelfStatus> {
     }
     if output.title.is_empty() {
         output.title = match endpoint {
-            "search" => "Результаты поиска",
-            "next" => "Моя волна",
+            "search" => "Search results",
+            "next" => "My Wave",
             _ => "",
         }
         .into();
@@ -83,7 +83,7 @@ fn walk(node: &Value, page: &mut YtmPage, recognized: &mut bool) {
                             || name.starts_with("musicPlaylist")
                             || name == "musicShelfRenderer"
                         {
-                            "Треки".into()
+                            "Tracks".into()
                         } else {
                             page.title.clone()
                         }
@@ -141,7 +141,7 @@ fn walk(node: &Value, page: &mut YtmPage, recognized: &mut bool) {
                         title: value
                             .pointer("/header/musicCardShelfHeaderBasicRenderer/title")
                             .and_then(text)
-                            .unwrap_or_else(|| "Лучший результат".into()),
+                            .unwrap_or_else(|| "Top result".into()),
                         items,
                         continuation: token,
                     });
@@ -200,7 +200,7 @@ fn walk(node: &Value, page: &mut YtmPage, recognized: &mut bool) {
                     }
                     if !rows.is_empty() {
                         page.shelves.push(YtmShelf {
-                            title: "Результаты".into(),
+                            title: "Results".into(),
                             items: rows,
                             continuation: continuation(value),
                         });
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn search_keeps_valid_cards_and_skips_unknown_renderers() {
         let search = parse("search", SEARCH);
-        assert_eq!(search.title, "Результаты поиска");
+        assert_eq!(search.title, "Search results");
         assert_eq!(search.skipped_cards, 1);
         assert_eq!(search.shelves[0].title, "Songs");
         assert_eq!(
@@ -614,7 +614,7 @@ mod tests {
             )
             .unwrap();
             let top = &result.shelves[0];
-            assert_eq!(top.title, "Лучший результат");
+            assert_eq!(top.title, "Top result");
             assert_eq!(top.items[0].title(), "Night Album");
             assert_eq!(
                 top.items[0].thumbnail_url(),

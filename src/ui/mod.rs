@@ -131,10 +131,10 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
     let dim = Style::new().fg(Color::Rgb(150, 161, 181));
     let tabs = [
-        (SourceTab::Local, "1 локальные", 0),
+        (SourceTab::Local, "1 local", 0),
         (SourceTab::YouTube, "2 youtube", 14),
-        (SourceTab::Radio, "3 радио", 26),
-        (SourceTab::Yandex, "4 яндекс", 36),
+        (SourceTab::Radio, "3 radio", 26),
+        (SourceTab::Yandex, "4 yandex", 36),
         (SourceTab::SoundCloud, "5 soundcloud", 47),
     ];
     for (tab, label, offset) in tabs {
@@ -157,19 +157,19 @@ fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
     }
 
     let count = match app.active_tab {
-        SourceTab::Local if app.scanning => format!("Скан: {}…", app.scanned_count),
+        SourceTab::Local if app.scanning => format!("Scan: {}…", app.scanned_count),
         SourceTab::Local => app.visible_ids.len().to_string(),
         SourceTab::YouTube
             if app.ytm.current.status == crate::core::ytm::model::YtmShelfStatus::Loading =>
         {
-            "Загрузка…".into()
+            "Loading…".into()
         }
         SourceTab::YouTube => app.ytm.current.grid_len().to_string(),
-        SourceTab::Radio if app.radio_busy => "Загрузка…".into(),
+        SourceTab::Radio if app.radio_busy => "Loading…".into(),
         SourceTab::Radio => app.radio_stations.len().to_string(),
-        SourceTab::Yandex if app.ym.is_busy() => "Загрузка…".into(),
+        SourceTab::Yandex if app.ym.is_busy() => "Loading…".into(),
         SourceTab::Yandex => app.ym.visible_len().to_string(),
-        SourceTab::SoundCloud if app.sc.is_busy() => "Загрузка…".into(),
+        SourceTab::SoundCloud if app.sc.is_busy() => "Loading…".into(),
         SourceTab::SoundCloud => app.sc.visible_len().to_string(),
     };
     let width = icons::cells(&count);
@@ -178,9 +178,9 @@ fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
         frame.render_widget(Paragraph::new(count).style(dim), rect);
     }
     let label = if app.playlists.job.is_some() {
-        "F7 импорт…"
+        "F7 import…"
     } else {
-        "F7 плейлисты"
+        "F7 playlists"
     };
     let label_width = icons::cells(label);
     if area.width >= 37 + label_width + width {
@@ -234,23 +234,23 @@ fn draw_footer(frame: &mut Frame, app: &App, area: Rect) {
         let dim = Style::default().fg(Color::Rgb(100, 108, 122));
         Line::from(vec![
             Span::styled("  space", key),
-            Span::styled(" пауза  ", dim),
+            Span::styled(" pause  ", dim),
             Span::styled("←/→", key),
-            Span::styled(" ±10с  ", dim),
+            Span::styled(" ±10s  ", dim),
             Span::styled("n/p", key),
-            Span::styled(" трек  ", dim),
+            Span::styled(" track  ", dim),
             Span::styled("tab", key),
-            Span::styled(" вид  ", dim),
+            Span::styled(" view  ", dim),
             Span::styled("v/g/e", key),
-            Span::styled(" арт  ", dim),
+            Span::styled(" art  ", dim),
             Span::styled("/ .", key),
-            Span::styled(" поиск  ", dim),
+            Span::styled(" search  ", dim),
             Span::styled("o", key),
-            Span::styled(" цап/настр  ", dim),
+            Span::styled(" dac/set  ", dim),
             Span::styled("? ,", key),
-            Span::styled(" справка  ", dim),
+            Span::styled(" help  ", dim),
             Span::styled("q", key),
-            Span::styled(" выход   ", dim),
+            Span::styled(" quit   ", dim),
             Span::styled(out_info, dim),
         ])
     };
@@ -268,41 +268,41 @@ fn draw_help_overlay(frame: &mut Frame, area: Rect, tab: SourceTab) {
 
     let lines = vec![
         Line::from(Span::styled(&rule, dim)),
-        Line::from(Span::styled("  term-player — управление", key)),
+        Line::from(Span::styled("  term-player — controls", key)),
         Line::from(Span::styled(&rule, dim)),
         Line::from(""),
         if tab == SourceTab::YouTube {
-            Line::from("  F1–F4  Главная / Навигатор / Библиотека / Лайки")
+            Line::from("  F1–F4  Home / Navigator / Library / Likes")
         } else {
-            Line::from("  1–5               локальные / YouTube / радио / Яндекс / SoundCloud")
+            Line::from("  1–5               local / YouTube / radio / Yandex / SoundCloud")
         },
-        Line::from("  enter / 2×клик    воспроизвести выбранный трек"),
-        Line::from("  space             пауза / продолжить"),
-        Line::from("  ← / →             перемотка −10с / +10с (или клик по полосе)"),
-        Line::from("  n / p             следующий / предыдущий трек"),
-        Line::from("  - / +  ([ / ])    громкость −5% / +5%"),
-        Line::from("  ↑ / ↓  (j / k)    навигация по списку (и колесо мыши)"),
-        Line::from("  / или .           поиск (esc — выход)"),
-        Line::from("  F7                плейлисты и импорт из файла или Spotify"),
-        Line::from("  t                 добавить текст к локальному треку"),
-        Line::from("  s / shift+s       сменить сортировку / направление"),
-        Line::from("  z / r             перемешивание / повтор"),
-        Line::from("  tab / f           сменить вид плеера"),
-        Line::from("  esc               Split / каталог YouTube Music"),
-        Line::from("  клик по «вид»     сменить вид плеера"),
-        Line::from("  v / g / e         обложка · ASCII/Pixel/HD · визуализатор"),
-        Line::from("  h / р              руки в Zen с обложкой по центру"),
-        Line::from("  d / b / i         скачать с youtube / ★ радио / установить yt-dlp"),
+        Line::from("  enter / 2×click   play selected track"),
+        Line::from("  space             pause / resume"),
+        Line::from("  ← / →             seek −10s / +10s (or click progress bar)"),
+        Line::from("  n / p             next / previous track"),
+        Line::from("  - / +  ([ / ])    volume −5% / +5%"),
+        Line::from("  ↑ / ↓  (j / k)    navigate list (and mouse wheel)"),
+        Line::from("  / or .            search (esc — exit)"),
+        Line::from("  F7                playlists and import from file or Spotify"),
+        Line::from("  t                 attach lyrics to local track"),
+        Line::from("  s / shift+s       cycle sort field / direction"),
+        Line::from("  z / r             shuffle / repeat"),
+        Line::from("  tab / f           switch player view"),
+        Line::from("  esc               Split / YouTube Music catalog"),
+        Line::from("  click \"view\"      switch player view"),
+        Line::from("  v / g / e         cover · ASCII/Pixel/HD · visualizer"),
+        Line::from("  h                 hands in centered Zen view"),
+        Line::from("  d / b / i         download from youtube / ★ radio / install yt-dlp"),
         #[cfg(windows)]
-        Line::from("  o                 настройки (выбор ЦАП / WASAPI Shared & Exclusive)"),
+        Line::from("  o                 settings (DAC / WASAPI Shared & Exclusive)"),
         #[cfg(target_os = "linux")]
-        Line::from("  o                 настройки (выбор ЦАП / ALSA & PipeWire)"),
+        Line::from("  o                 settings (DAC / ALSA & PipeWire)"),
         #[cfg(target_os = "macos")]
-        Line::from("  o                 настройки (выбор ЦАП / CoreAudio)"),
+        Line::from("  o                 settings (DAC / CoreAudio)"),
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        Line::from("  o                 настройки (выбор аудиоустройства)"),
-        Line::from("  ? / , / esc       закрыть справку"),
-        Line::from("  q                 выход"),
+        Line::from("  o                 settings (audio device selection)"),
+        Line::from("  ? / , / esc       close help"),
+        Line::from("  q                 quit"),
         Line::from(""),
         Line::from(Span::styled(&rule, dim)),
     ];
@@ -324,11 +324,11 @@ fn draw_folder_picker(frame: &mut Frame, app: &App, area: Rect) {
 
     let mut lines = vec![
         Line::from(Span::styled(&rule, dim)),
-        Line::from(Span::styled("  выбор папки с музыкой", key)),
+        Line::from(Span::styled("  choose music folder", key)),
         Line::from(Span::styled(&rule, dim)),
         Line::from(""),
         Line::from(Span::styled(
-            "  введи или вставь путь (ctrl+v) и нажми enter — или выбери ниже (↑/↓):",
+            "  type or paste path (ctrl+v) and press enter — or pick below (↑/↓):",
             dim,
         )),
         Line::from(""),
@@ -347,7 +347,7 @@ fn draw_folder_picker(frame: &mut Frame, app: &App, area: Rect) {
     ];
 
     if !app.folder_presets.is_empty() {
-        lines.push(Line::from(Span::styled("  быстрый выбор:", dim)));
+        lines.push(Line::from(Span::styled("  quick select:", dim)));
         for (i, (label, _)) in app.folder_presets.iter().enumerate() {
             let is_sel = i == app.folder_preset_idx;
             let prefix = if is_sel { "  ▸ " } else { "    " };
@@ -365,7 +365,7 @@ fn draw_folder_picker(frame: &mut Frame, app: &App, area: Rect) {
 
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "  enter: открыть папку · ↑/↓: выбрать из списка · esc: закрыть (можно слушать youtube/радио)",
+        "  enter: open folder · ↑/↓: pick from list · esc: close (youtube/radio still work)",
         dim,
     )));
     lines.push(Line::from(Span::styled(&rule, dim)));

@@ -30,10 +30,10 @@ impl LocalView {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Tracks => "все треки",
-            Self::Albums => "Альбомы",
-            Self::Artists => "Исполнители",
-            Self::Folders => "плейлисты",
+            Self::Tracks => "all tracks",
+            Self::Albums => "Albums",
+            Self::Artists => "Artists",
+            Self::Folders => "playlists",
         }
     }
 
@@ -232,7 +232,7 @@ impl App {
                 self.scan_cancel.clone(),
             ) {
                 self.scanning = false;
-                self.set_status(format!("Не удалось запустить сканирование ({error})"));
+                self.set_status(format!("Failed to start scan ({error})"));
             }
         }
     }
@@ -275,7 +275,7 @@ impl App {
                 }
                 if errors > 0 {
                     self.set_status(format!(
-                        "Сканирование завершено: {} треков ({errors} пропущено)",
+                        "Scan complete: {} tracks ({errors} skipped)",
                         self.scanned_count
                     ));
                 }
@@ -371,9 +371,9 @@ impl App {
         let album_row = |key: &AlbumKey, count: usize| {
             let album = &index.albums[key];
             let label = if album.artist.is_empty() {
-                format!("{} · {count} тр.", album.title)
+                format!("{} · {count} tr.", album.title)
             } else {
-                format!("{} — {} · {count} тр.", album.title, album.artist)
+                format!("{} — {} · {count} tr.", album.title, album.artist)
             };
             LocalRow::open(LocalLocation::Album(key.clone()), label)
         };
@@ -580,7 +580,7 @@ impl App {
             match playlists::import(path) {
                 Ok(entries) => self.local.imported = entries,
                 Err(error) => {
-                    self.set_status(format!("Не удалось открыть плейлист ({error})"));
+                    self.set_status(format!("Failed to open playlist ({error})"));
                     return;
                 }
             }
@@ -632,7 +632,7 @@ impl App {
             matches!(&self.tracks_by_id[id].source, TrackSource::Local(path) if regular_file(path))
         });
         if queue.is_empty() {
-            self.set_status("В папке нет треков");
+            self.set_status("No tracks in folder");
         } else {
             self.start_local_queue(queue, 0, true);
         }
@@ -812,14 +812,14 @@ mod tests {
     #[test]
     fn partial_search_uses_track_tags_in_all_local_views_with_old_cache() {
         let fixture = TestLibrary::new();
-        let mut track = fixture.track("Мой-микс/live_take.mp3");
-        track.title = "Don’t Stop (Ёлка)".into();
+        let mut track = fixture.track("My-mix/live_take.mp3");
+        track.title = "Don’t Stop (Yolka)".into();
         track.artist = "AC/DC".into();
         track.album = "Back–in Black".into();
         track.album_artist = Some("The Band".into());
         track.search_haystack = "obsolete cached text".into();
         let other = fixture.track("Other.flac");
-        let playlist = fixture.file("Вечерний_плейлист.m3u", b"");
+        let playlist = fixture.file("Evening_playlist.m3u", b"");
         let (mut app, _, _) = App::for_test(AppConfig::default());
         app.roots = vec![fixture.0.clone()];
         app.local.playlist_files.insert(playlist.clone());
@@ -831,13 +831,13 @@ mod tests {
             "don",
             "dont",
             "doN'T",
-            "елка",
+            "yolka",
             "acdc",
             "ac dc",
             "ack-in",
             "live take",
             "the ban",
-            "dont acdc елк",
+            "dont acdc yolk",
         ] {
             app.local.search_mut().set(query);
             app.rebuild_library_view();
@@ -845,7 +845,7 @@ mod tests {
         }
 
         app.switch_local_view(LocalView::Albums);
-        app.local.search_mut().set("dont елк");
+        app.local.search_mut().set("dont yolk");
         app.rebuild_library_view();
         assert_eq!(app.local_rows.len(), 1);
         assert!(app.local_rows[0].label.starts_with("Back–in Black"));
@@ -853,7 +853,7 @@ mod tests {
         assert_eq!(app.visible_ids, [track.id]);
 
         app.switch_local_view(LocalView::Artists);
-        for query in ["back in", "dont елк"] {
+        for query in ["back in", "dont yolk"] {
             app.local.search_mut().set(query);
             app.rebuild_library_view();
             assert!(
@@ -871,18 +871,18 @@ mod tests {
         );
 
         app.switch_local_view(LocalView::Folders);
-        app.local.search_mut().set("вечер плей");
+        app.local.search_mut().set("evening play");
         app.rebuild_library_view();
         assert_eq!(app.local_rows.len(), 1);
         assert_eq!(
             app.local_rows[0].key,
             LocalRowKey::Open(LocalLocation::Imported(playlist))
         );
-        app.local.search_mut().set("мой мик");
+        app.local.search_mut().set("my mix");
         app.rebuild_library_view();
         assert_eq!(app.local_rows.len(), 1);
         app.play_selected();
-        app.local.search_mut().set("stop елк");
+        app.local.search_mut().set("stop yolk");
         app.rebuild_library_view();
         assert_eq!(app.visible_ids, [track.id]);
     }

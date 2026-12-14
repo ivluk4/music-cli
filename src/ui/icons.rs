@@ -123,9 +123,9 @@ mod tests {
                 assert!(cells(&icons.volume(pct)) <= volume);
             }
         }
-        assert_eq!(cells("a界е\u{301}"), 4);
-        assert_eq!(fit_cells("a界е\u{301}z", 4), "a界е\u{301}");
-        assert_eq!(fit_cells("a界е\u{301}z", 2), "a");
+        assert_eq!(cells("a界e\u{301}"), 4);
+        assert_eq!(fit_cells("a界e\u{301}z", 4), "a界e\u{301}");
+        assert_eq!(fit_cells("a界e\u{301}z", 2), "a");
         let title = "日本語👩‍🎤e\u{301}曲";
         assert_eq!(cells(title), 11);
         assert_eq!(fit_cells(title, 7), "日本語");

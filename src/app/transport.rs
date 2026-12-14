@@ -195,7 +195,7 @@ impl App {
                 self.open_resolved(entry, resolved, intent);
                 return;
             }
-            self.set_status(format!("Загрузка потока: {}…", item.title));
+            self.set_status(format!("Loading stream: {}…", item.title));
         }
         let key = self.resolve_key(entry.id);
         let cancel = CancelOnDrop::default();
@@ -217,7 +217,7 @@ impl App {
         {
             self.transport.resolving = None;
             self.transport.resolve_cancel = None;
-            self.playback_error("Resolver YouTube занят. Повтори запуск трека");
+            self.playback_error("YouTube resolver busy. Retry playing track");
         }
     }
 
@@ -421,7 +421,7 @@ impl App {
             return;
         }
         self.transport.retried = true;
-        self.set_status("Обновляю ссылку на аудио…");
+        self.set_status("Refreshing audio URL…");
         self.resolve_current(
             &entry,
             OpenIntent {

@@ -16,10 +16,8 @@ internal data class YtmTrack(
 internal object YtmParser {
     private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
     private val clockPattern = Regex("""(?:\d{1,3}:)?\d{1,3}:[0-5]\d""")
-    private val resultTypes = setOf("song", "video", "песня", "трек", "видео")
-    private val collectionTypes = setOf(
-        "album", "artist", "playlist", "single", "ep", "альбом", "исполнитель", "плейлист",
-    )
+    private val resultTypes = setOf("song", "video", "track")
+    private val collectionTypes = setOf("album", "artist", "playlist", "single", "ep")
 
     fun isVideoId(value: String): Boolean = videoIdPattern.matches(value)
 
@@ -194,12 +192,12 @@ internal object YtmParser {
         val reason = root.optJSONObject("playabilityStatus")?.string("reason").orEmpty().lowercase()
         return when {
             status == "LOGIN_REQUIRED" || status == "AGE_CHECK_REQUIRED" ||
-                status == "AGE_VERIFICATION_REQUIRED" -> "Для этого трека YouTube требует вход в аккаунт."
+                status == "AGE_VERIFICATION_REQUIRED" -> "YouTube requires sign-in for this track."
             status == "GEO_RESTRICTED" || "country" in reason || "region" in reason ->
-                "Трек недоступен в твоём регионе."
+                "Track is not available in your region."
             status == "LIVE_STREAM_OFFLINE" || status == "UNPLAYABLE" || status == "ERROR" ->
-                "YouTube не разрешает воспроизвести этот трек."
-            else -> "YouTube не предоставил прямой аудиопоток для этого трека."
+                "YouTube does not allow playback of this track."
+            else -> "YouTube did not provide a direct audio stream for this track."
         }
     }
 

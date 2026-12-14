@@ -27,10 +27,10 @@ impl YmSection {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Wave => "Моя волна",
-            Self::Likes => "Лайки",
-            Self::Playlists => "Плейлисты",
-            Self::Search => "Поиск",
+            Self::Wave => "My Wave",
+            Self::Likes => "Likes",
+            Self::Playlists => "Playlists",
+            Self::Search => "Search",
         }
     }
 }
@@ -112,7 +112,7 @@ impl YmTrackItem {
             title: self.title.clone(),
             artist: self.artist.clone(),
             album: if self.album.is_empty() {
-                "Яндекс Музыка".to_string()
+                "Yandex Music".to_string()
             } else {
                 self.album.clone()
             },
@@ -217,7 +217,7 @@ pub(crate) struct RawAlbum {
 
 impl From<RawTrack> for YmTrackItem {
     fn from(raw: RawTrack) -> Self {
-        let mut title = raw.title.unwrap_or_else(|| "Без названия".to_string());
+        let mut title = raw.title.unwrap_or_else(|| "Untitled".to_string());
         if let Some(version) = raw
             .version
             .as_deref()
@@ -249,7 +249,7 @@ impl From<RawTrack> for YmTrackItem {
             album_id,
             title,
             artist: if artist.is_empty() {
-                "Неизвестный исполнитель".to_string()
+                "Unknown Artist".to_string()
             } else {
                 artist
             },

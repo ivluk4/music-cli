@@ -10,22 +10,22 @@ use ratatui::widgets::{Block, Clear, Paragraph};
 
 const ACCENT: Color = Color::Rgb(255, 125, 139);
 const ACTIONS: [(CollectionAction, &str); 7] = [
-    (CollectionAction::Library, "Мои плейлисты"),
-    (CollectionAction::Likes, "Понравившиеся"),
-    (CollectionAction::Create, "+ Приватный плейлист"),
-    (CollectionAction::Add, "Добавить выбранный трек…"),
+    (CollectionAction::Library, "My playlists"),
+    (CollectionAction::Likes, "Liked songs"),
+    (CollectionAction::Create, "+ Private playlist"),
+    (CollectionAction::Add, "Add selected track…"),
     (
         CollectionAction::Remove,
-        "Убрать выбранную запись из плейлиста",
+        "Remove selected entry from playlist",
     ),
-    (CollectionAction::Like, "Поставить лайк"),
-    (CollectionAction::Unlike, "Снять лайк"),
+    (CollectionAction::Like, "Like"),
+    (CollectionAction::Unlike, "Unlike"),
 ];
 
 pub fn handle_key(app: &mut App, key: KeyEvent) {
     match key.code {
         KeyCode::Esc => app.cancel_ytm_dialog(),
-        KeyCode::Char('y' | 'Y' | 'д' | 'Д')
+        KeyCode::Char('y' | 'Y' | '\u{0434}' | '\u{0414}')
             if key.kind == KeyEventKind::Press
                 && matches!(app.ytm.account.dialog, Some(Dialog::ConfirmBrowser { .. }))
                 && app.hitboxes.target(&HitAction::YtmDialogSubmit).is_some() =>
@@ -203,41 +203,41 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
                     HitAction::YtmDialogField(i + shift),
                 ));
             }
-            submit = Some("Enter · Подтвердить");
+            submit = Some("Enter · Confirm");
             match form.kind {
-                FormKind::OAuth => "Вход по коду · OAuth-клиент для ТВ",
-                FormKind::Browser => "Импорт cookies из браузера",
-                FormKind::File => "Импорт cookies.txt",
-                FormKind::Create => "Новый приватный плейлист",
+                FormKind::OAuth => "Sign in with code · TV OAuth client",
+                FormKind::Browser => "Import cookies from browser",
+                FormKind::File => "Import cookies.txt",
+                FormKind::Create => "New private playlist",
             }
         }
         Dialog::ConfirmBrowser {
             browser, profile, ..
         } => {
             let profile = if profile.is_empty() {
-                "автовыбор yt-dlp"
+                "yt-dlp auto-detect"
             } else {
                 profile
             };
-            rows.push(Row::new(format!("Браузер · {}", browser.label())));
-            rows.push(Row::new(format!("Профиль · {profile}")));
-            rows.push(Row::new("yt-dlp прочитает базу cookies этого профиля."));
+            rows.push(Row::new(format!("Browser · {}", browser.label())));
+            rows.push(Row::new(format!("Profile · {profile}")));
+            rows.push(Row::new("yt-dlp will read this profile's cookies database."));
             rows.push(Row::new(
-                "Плеер возьмёт cookies Google и YouTube для входа.",
+                "The player will use Google & YouTube cookies to sign in.",
             ));
-            submit = Some("Y / Д · Разрешить чтение cookies");
-            "Разрешение на импорт cookies"
+            submit = Some("Y · Allow reading cookies");
+            "Cookie import permission"
         }
         Dialog::Waiting { code } => {
             if let Some(code) = code {
-                rows.push(Row::new("Открой в браузере"));
+                rows.push(Row::new("Open in browser"));
                 rows.push(Row::new(&code.verification_url));
-                rows.push(Row::new(format!("Код · {}", code.user_code)));
-                rows.push(Row::new("Ожидаю подтверждения Google…"));
+                rows.push(Row::new(format!("Code · {}", code.user_code)));
+                rows.push(Row::new("Waiting for Google confirmation…"));
             } else {
-                rows.push(Row::new("Подключаю аккаунт…"));
+                rows.push(Row::new("Connecting account…"));
             }
-            "Авторизация"
+            "Authorization"
         }
         Dialog::Collections => {
             for (index, (action, label)) in ACTIONS.iter().enumerate() {
@@ -251,7 +251,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
                     Row::new(*label)
                 });
             }
-            "Коллекции"
+            "Collections"
         }
         Dialog::Choose {
             lists, selected, ..
@@ -265,8 +265,8 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
                     HitAction::YtmDialogField(index),
                 ));
             }
-            submit = Some("Enter · Подтвердить");
-            "Куда добавить трек"
+            submit = Some("Enter · Confirm");
+            "Add track to"
         }
     };
     if let Some(status) = app
@@ -281,7 +281,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         rows.push(Row::action(label, false, HitAction::YtmDialogSubmit));
     }
     rows.push(Row::action(
-        "Esc · Закрыть / отменить",
+        "Esc · Close / cancel",
         false,
         HitAction::YtmDialogCancel,
     ));
@@ -350,9 +350,9 @@ mod tests {
         for text in [
             "Chrome",
             "Work",
-            "прочитает базу cookies",
-            "для входа",
-            "Разрешить чтение",
+            "will read this profile's cookies database",
+            "to sign in",
+            "Allow reading",
         ] {
             assert!(rendered.contains(text), "{text}");
         }

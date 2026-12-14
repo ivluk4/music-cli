@@ -211,7 +211,7 @@ impl App {
 
     fn request_ym_wave(&mut self, append: bool) {
         if self.ym.account.is_none() {
-            self.ym.error = Some("Войди в Яндекс Музыку (L), чтобы включить «Мою волну»".into());
+            self.ym.error = Some("Sign in to Yandex Music (L) to start My Vibe".into());
             return;
         }
         if self.ym.wave_busy {
@@ -240,7 +240,7 @@ impl App {
 
     fn request_ym_likes(&mut self) {
         if self.ym.account.is_none() {
-            self.ym.error = Some("Войди в Яндекс Музыку (L), чтобы открыть лайки".into());
+            self.ym.error = Some("Sign in to Yandex Music (L) to open likes".into());
             return;
         }
         let request_id = self.alloc_req();
@@ -251,7 +251,7 @@ impl App {
 
     fn request_ym_playlists(&mut self) {
         if self.ym.account.is_none() {
-            self.ym.error = Some("Войди в Яндекс Музыку (L), чтобы открыть плейлисты".into());
+            self.ym.error = Some("Sign in to Yandex Music (L) to open playlists".into());
             return;
         }
         let request_id = self.alloc_req();
@@ -313,7 +313,7 @@ impl App {
     ) {
         let request_id = self.alloc_req();
         self.ym.pending_resolve = Some((request_id, entry_id, self.queue.revision, intent));
-        self.set_status(format!("Яндекс Музыка: загрузка «{}»…", item.title));
+        self.set_status(format!("Yandex Music: loading \"{}\"…", item.title));
         let _ = self.ym_req_tx.send(YmRequest::ResolveTrack {
             request_id,
             item: item.clone(),
@@ -338,7 +338,7 @@ impl App {
         self.ym.auth_dialog = Some(YmAuthDialog::DeviceCode {
             request_id,
             code: None,
-            status: "Запрашиваю код входа Яндекса…".into(),
+            status: "Requesting Yandex sign-in code…".into(),
         });
         let _ = self
             .ym_req_tx
@@ -351,7 +351,7 @@ impl App {
                 let _ = self.ym_req_tx.send(YmRequest::CancelDeviceAuth);
                 self.ym.auth_dialog = Some(YmAuthDialog::TokenInput {
                     input: TextField::default(),
-                    status: "Вставь OAuth-токен Яндекс Музыки и нажми Enter".into(),
+                    status: "Paste your Yandex Music OAuth token and press Enter".into(),
                 });
             }
             Some(YmAuthDialog::TokenInput { .. }) => {
@@ -374,7 +374,7 @@ impl App {
             }) => Action::OpenUrl(code.verification_url.clone(), code.user_code.clone()),
             Some(YmAuthDialog::TokenInput { input, status }) => {
                 let token = input.as_str().trim().to_string();
-                *status = "Проверяю токен…".into();
+                *status = "Verifying token…".into();
                 Action::SignIn(token)
             }
             Some(YmAuthDialog::AccountMenu) => Action::SignOut,
@@ -384,10 +384,10 @@ impl App {
             Action::OpenUrl(url, user_code) => {
                 if open_browser_url(&url) {
                     self.set_status(format!(
-                        "Открыл браузер: введи код {user_code} и подтверди вход"
+                        "Browser opened: enter code {user_code} and confirm sign-in"
                     ));
                 } else {
-                    self.set_status(format!("Открой {url} и введи код {user_code}"));
+                    self.set_status(format!("Open {url} and enter code {user_code}"));
                 }
             }
             Action::SignIn(token) => {
@@ -428,15 +428,15 @@ impl App {
                         && *current_id == request_id
                     {
                         *slot = Some(code);
-                        *status = "Ожидаю подтверждение в браузере…".into();
+                        *status = "Waiting for confirmation in browser…".into();
                     }
                 }
                 YmResponse::SignedIn { account, .. } => {
                     let label = account.display_name.clone();
                     let plus = if account.has_plus {
-                        " (Плюс)"
+                        " (Plus)"
                     } else {
-                        " (без Плюса — могут быть превью)"
+                        " (no Plus — previews only)"
                     };
                     self.ym.account = Some(account);
                     self.ym.auth_dialog = None;
@@ -444,7 +444,7 @@ impl App {
                     self.ym.likes_loaded = false;
                     self.ym.playlists_loaded = false;
                     self.hitboxes.invalidate();
-                    self.set_status(format!("Яндекс Музыка: вошли как {label}{plus}"));
+                    self.set_status(format!("Yandex Music: signed in as {label}{plus}"));
                     if self.active_tab == SourceTab::Yandex {
                         self.load_ym_section_if_needed();
                     }
@@ -460,7 +460,7 @@ impl App {
                     self.ym.open_playlist = None;
                     self.ym.playing_wave = false;
                     self.ym.clamp_selection();
-                    self.set_status("Яндекс Музыка: вышли из аккаунта");
+                    self.set_status("Yandex Music: signed out");
                 }
                 YmResponse::AuthError { message, .. } => match &mut self.ym.auth_dialog {
                     Some(YmAuthDialog::DeviceCode { status, .. })
@@ -610,7 +610,7 @@ impl App {
                         Ok(stream) => {
                             if stream.is_preview {
                                 self.set_status(
-                                    "Яндекс Музыка: играет 30-сек превью (нужен вход с Яндекс Плюс)",
+                                    "Yandex Music: playing 30-sec preview (Yandex Plus sign-in required)",
                                 );
                             }
                             if self.ym.playing_wave {

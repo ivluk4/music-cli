@@ -170,7 +170,7 @@ pub fn curated_stations() -> Vec<RadioStation> {
             "rock, alternative, indie",
         ),
         (
-            "Наше Радио",
+            "Nashe Radio",
             "https://nashe1.hostingradio.ru/nashe-256",
             "RU",
             "MP3",
@@ -229,7 +229,7 @@ pub fn search_radio_stations(query: &str) -> Result<Vec<RadioStation>, String> {
             country: "URL".to_string(),
             codec: "STREAM".to_string(),
             bitrate: 0,
-            tags: "прямой поток".to_string(),
+            tags: "direct stream".to_string(),
         }]);
     }
 
@@ -248,7 +248,7 @@ pub fn search_radio_stations(query: &str) -> Result<Vec<RadioStation>, String> {
         .build()
         .new_agent();
 
-    let mut last_err = String::from("Нет ответа от radio-browser.info");
+    let mut last_err = String::from("No response from radio-browser.info");
     for base in RADIO_SERVERS {
         let Ok(mut u) = Url::parse(&format!("{base}/json/stations/search")) else {
             continue;
@@ -303,5 +303,5 @@ pub fn search_radio_stations(query: &str) -> Result<Vec<RadioStation>, String> {
     if !results.is_empty() {
         return Ok(results);
     }
-    Err(format!("Радио-каталог недоступен: {last_err}"))
+    Err(format!("Radio directory unavailable: {last_err}"))
 }

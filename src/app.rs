@@ -181,7 +181,7 @@ impl App {
                     explicit_paths: !cli_paths.is_empty(),
                 });
             })
-            .map_err(|error| format!("Не удалось проверить папки: {error}"))?;
+            .map_err(|error| format!("Failed to check folders: {error}"))?;
         let (audio, analysis_cons, out_rate) = AudioEngine::start(
             config.volume,
             config.audio_device.clone(),
@@ -376,7 +376,7 @@ impl App {
                 self.config_save_error = None;
             }
             Err(error) => {
-                self.config_save_error = Some(format!("Не удалось сохранить настройки: {error}"));
+                self.config_save_error = Some(format!("Failed to save settings: {error}"));
             }
         }
     }
@@ -455,13 +455,13 @@ impl App {
                     if generation == self.ytm.session_generation {
                         match result {
                             Ok(file) if file.already_present => {
-                                self.set_status(format!("Файл уже есть · {}", file.path.display()))
+                                self.set_status(format!("File already exists · {}", file.path.display()))
                             }
                             Ok(file) => {
                                 let message = if file.cover_missing {
-                                    "Скачано без обложки"
+                                    "Downloaded without cover"
                                 } else {
-                                    "Скачано"
+                                    "Downloaded"
                                 };
                                 self.set_status(format!("{message} · {}", file.path.display()))
                             }
@@ -475,7 +475,7 @@ impl App {
                     self.ytm.helper_error = None;
                     self.ytm.capabilities = capabilities;
                     self.ytm.playback_error = None;
-                    self.set_status("yt-dlp установлен");
+                    self.set_status("yt-dlp installed");
                 }
                 StreamResult::RadioSearchDone(stations) => {
                     self.radio_busy = false;
@@ -586,7 +586,7 @@ impl App {
                     self.analyzer = AudioAnalyzer::new(analysis, format.sample_rate);
                     self.snapshot.output_format = Some(format.clone());
                     self.set_status(format!(
-                        "{reason} · системный выход: {} ({:?})",
+                        "{reason} · system output: {} ({:?})",
                         format.device_name, format.mode
                     ));
                     self.refresh_prime_after_output_change();
@@ -773,7 +773,7 @@ impl App {
             return None;
         }
         if self.compatibility_mode() {
-            Some("HD > ASCII: режим совместимости".into())
+            Some("HD > ASCII: compatibility mode".into())
         } else if self.graphics.caps().effective(GlyphPalette::Pixel) == GlyphPalette::HalfBlock {
             Some(format!(
                 "HD > Pixel: {}",
@@ -862,7 +862,7 @@ impl App {
             .current_track()
             .filter(|track| matches!(track.source, TrackSource::Local(_)));
         let Some(track) = selected.or(current) else {
-            self.set_status("Выбери локальный трек");
+            self.set_status("Select a local track");
             return;
         };
         let TrackSource::Local(path) = &track.source else {
@@ -951,7 +951,7 @@ impl App {
         self.close_folder_picker();
         self.close_settings();
         self.start_library_scan();
-        self.set_status(format!("Папка библиотеки: {}", self.roots[0].display()));
+        self.set_status(format!("Library folder: {}", self.roots[0].display()));
     }
 
     pub fn search_field(&self) -> &TextField {
@@ -1070,7 +1070,7 @@ impl App {
                         first_seen_secs: 0,
                         search_haystack: String::new(),
                     };
-                    self.set_status(format!("Подключение к радио: {}…", st.name));
+                    self.set_status(format!("Connecting to radio: {}…", st.name));
                     self.start_queue(
                         vec![(tid, QueueSource::Radio(Box::new(meta)))],
                         0,
@@ -1091,7 +1091,7 @@ impl App {
         }
         if self.ytm.download.is_some() {
             self.cancel_ytm_download();
-            self.set_status("Отменяю скачивание…");
+            self.set_status("Cancelling download…");
             return;
         }
         let Some(YtmItem::Track { item, .. }) = self.ytm.selected().cloned() else {
@@ -1121,16 +1121,16 @@ impl App {
             self.ytm.playback_error = None;
             self.ytm.download = Some((job, cancel));
         } else {
-            self.set_status("Скачивание занято. Повтори попытку");
+            self.set_status("Download busy. Try again");
         }
     }
 
     pub fn ytm_download_status(&self) -> Option<&'static str> {
         self.ytm.download.as_ref().map(|(_, cancel)| {
             if cancel.is_cancelled() {
-                "Отменяю скачивание…"
+                "Cancelling download…"
             } else {
-                "Скачиваю аудио… [D] Отмена"
+                "Downloading audio… [D] Cancel"
             }
         })
     }
@@ -1156,9 +1156,9 @@ impl App {
             .is_ok()
         {
             self.ytm.helper_installing = true;
-            self.set_status("Скачиваю официальный yt-dlp с GitHub…");
+            self.set_status("Downloading official yt-dlp from GitHub…");
         } else {
-            self.ytm.helper_error = Some("Установщик yt-dlp занят. Попробуй ещё раз".into());
+            self.ytm.helper_error = Some("yt-dlp installer busy. Try again".into());
         }
     }
 
@@ -1176,10 +1176,10 @@ impl App {
             .position(|f| f.uuid == st.uuid)
         {
             self.config.favorite_stations.remove(pos);
-            self.set_status(format!("Убрано из избранного: {}", st.name));
+            self.set_status(format!("Removed from favorites: {}", st.name));
         } else {
             self.config.favorite_stations.push(st.clone());
-            self.set_status(format!("Добавлено в избранное ★: {}", st.name));
+            self.set_status(format!("Added to favorites ★: {}", st.name));
         }
         self.persist_config();
     }
@@ -1236,7 +1236,7 @@ impl App {
 
     fn request_device(&mut self, device: Option<String>, mode: OutputMode, mode_only: bool) {
         if self.pending_device.is_some() {
-            self.set_status("Дождись завершения смены аудиовыхода");
+            self.set_status("Wait for audio output switch to finish");
             return;
         }
         let request_id = self.alloc_req();
@@ -1245,7 +1245,7 @@ impl App {
             device_name: device.clone(),
             mode,
         }) {
-            self.set_status(format!("Не удалось запросить смену аудиовыхода: {error}"));
+            self.set_status(format!("Failed to request audio output switch: {error}"));
             return;
         }
         self.pending_device = Some(PendingDevice {
@@ -1255,7 +1255,7 @@ impl App {
             #[cfg(windows)]
             mode,
         });
-        self.set_status("Переключаю аудиовыход…");
+        self.set_status("Switching audio output…");
     }
 
     fn finish_device_switch(
@@ -1283,7 +1283,7 @@ impl App {
             if format.is_none() {
                 self.show_output_unavailable(&message);
             } else {
-                self.set_status(format!("Ошибка смены аудиовыхода: {message}"));
+                self.set_status(format!("Audio output switch error: {message}"));
             }
         } else if let Some(format) = format {
             // None continues to follow the system default on the next launch.
@@ -1291,7 +1291,7 @@ impl App {
             self.config.output_mode = format.mode;
             self.persist_config();
             self.set_status(format!(
-                "Вывод: {} · {:?} · {} Гц",
+                "Output: {} · {:?} · {} Hz",
                 format.device_name, format.mode, format.sample_rate
             ));
             self.refresh_prime_after_output_change();
@@ -1301,7 +1301,7 @@ impl App {
     fn show_output_unavailable(&mut self, reason: &str) {
         self.snapshot.output_format = None;
         self.audio_output_error = Some(redact(&format!(
-            "Нет аудиовыхода. Подключи устройство и выбери выход в O · {reason}"
+            "No audio output. Connect a device and select an output in O · {reason}"
         )));
     }
 
@@ -1371,7 +1371,7 @@ impl App {
             self.config.equalizer = settings;
             self.persist_config();
         } else {
-            self.set_status("Не удалось применить эквалайзер");
+            self.set_status("Failed to apply equalizer");
         }
     }
 
@@ -1391,7 +1391,7 @@ impl App {
     pub fn set_discord_client_id(&mut self, input: &str) -> Result<(), &'static str> {
         let id = input.trim();
         if !id.is_empty() && !crate::core::discord_rpc::valid_client_id(id) {
-            return Err("Application ID должен состоять из цифр");
+            return Err("Application ID must consist of digits");
         }
         self.config.discord_rpc_client_id = id.to_owned();
         self.refresh_discord();
@@ -1603,7 +1603,7 @@ mod tests {
                 request_id,
                 active: Some(actual),
                 analysis: None,
-                message: "устройство занято".into(),
+                message: "device busy".into(),
             })
             .unwrap();
         app.tick(0.03);
@@ -1618,7 +1618,7 @@ mod tests {
                 .as_ref()
                 .unwrap()
                 .0
-                .contains("устройство занято")
+                .contains("device busy")
         );
     }
 

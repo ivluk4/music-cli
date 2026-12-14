@@ -31,7 +31,7 @@ impl SecretStore {
                 Ok(metadata)
                     if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 =>
                 {
-                    return Err(io::Error::other("Небезопасные права файла сессии"));
+                    return Err(io::Error::other("Insecure session file permissions"));
                 }
                 Ok(_) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -47,7 +47,7 @@ impl SecretStore {
         let bytes = dpapi(&bytes, false)?;
         serde_json::from_slice(&bytes)
             .map(Some)
-            .map_err(|_| io::Error::other("Повреждён файл сессии YouTube"))
+            .map_err(|_| io::Error::other("Corrupted YouTube session file"))
     }
 
     pub fn save(&self, session: &StoredSession, persist: bool) -> io::Result<()> {
@@ -55,7 +55,7 @@ impl SecretStore {
             return self.clear();
         }
         let bytes =
-            serde_json::to_vec(session).map_err(|_| io::Error::other("Сохранение сессии"))?;
+            serde_json::to_vec(session).map_err(|_| io::Error::other("Saving session"))?;
         #[cfg(windows)]
         return crate::config::atomic_write(&self.0, &dpapi(&bytes, true)?);
         #[cfg(not(windows))]

@@ -3,20 +3,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/noobsera13-hash/music-cli/releases/latest">
-    <img src="https://img.shields.io/github/v/release/noobsera13-hash/music-cli?style=for-the-badge&logo=github&color=3FE0A8&labelColor=0D1117" alt="Latest Release" />
+  <a href="https://github.com/ivluk4/music-cli/releases/latest">
+    <img src="https://img.shields.io/github/v/release/ivluk4/music-cli?style=for-the-badge&logo=github&color=3FE0A8&labelColor=0D1117" alt="Latest Release" />
   </a>
-  <a href="https://github.com/noobsera13-hash/music-cli/actions/workflows/build.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/noobsera13-hash/music-cli/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI&labelColor=0D1117" alt="CI Status" />
+  <a href="https://github.com/ivluk4/music-cli/actions/workflows/build.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/ivluk4/music-cli/build.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI&labelColor=0D1117" alt="CI Status" />
   </a>
-  <a href="https://github.com/noobsera13-hash/music-cli/releases">
-    <img src="https://img.shields.io/github/downloads/noobsera13-hash/music-cli/total?style=for-the-badge&logo=icloud&logoColor=5CE1E6&color=5CE1E6&labelColor=0D1117" alt="Downloads" />
+  <a href="https://github.com/ivluk4/music-cli/releases">
+    <img src="https://img.shields.io/github/downloads/ivluk4/music-cli/total?style=for-the-badge&logo=icloud&logoColor=5CE1E6&color=5CE1E6&labelColor=0D1117" alt="Downloads" />
   </a>
-  <a href="https://github.com/noobsera13-hash/music-cli/stargazers">
-    <img src="https://img.shields.io/github/stars/noobsera13-hash/music-cli?style=for-the-badge&logo=starship&logoColor=FFBD2E&color=FFBD2E&labelColor=0D1117" alt="Stars" />
+  <a href="https://github.com/ivluk4/music-cli/stargazers">
+    <img src="https://img.shields.io/github/stars/ivluk4/music-cli?style=for-the-badge&logo=starship&logoColor=FFBD2E&color=FFBD2E&labelColor=0D1117" alt="Stars" />
   </a>
   <a href="LICENSE">
-    <img src="https://img.shields.io/github/license/noobsera13-hash/music-cli?style=for-the-badge&color=7B8CFF&labelColor=0D1117" alt="License MIT" />
+    <img src="https://img.shields.io/github/license/ivluk4/music-cli?style=for-the-badge&color=7B8CFF&labelColor=0D1117" alt="License MIT" />
   </a>
 </p>
 
@@ -30,18 +30,18 @@
 </p>
 
 <p align="center">
-  <b>Быстрый портативный Hi-Res аудиоплеер для терминала на Rust</b> (<code>ratatui</code>, <code>symphonia</code>, <code>cpal</code>, <code>rustfft</code>)<br/>
-  Локальный lossless, YouTube Music, Яндекс Музыка, SoundCloud, интернет-радио, караоке, 5-полосный EQ и отдельное приложение для Android.
+  <b>Fast, portable Hi-Res terminal audio player written in Rust</b> (<code>ratatui</code>, <code>symphonia</code>, <code>cpal</code>, <code>rustfft</code>)<br/>
+  Local lossless audio, YouTube Music, Yandex Music, SoundCloud, Internet Radio, karaoke lyrics, 5-band EQ, and a companion Android app.
 </p>
 
 <p align="center">
-  <a href="#официальные-сборки"><b>Скачать</b></a> ·
-  <a href="#возможности"><b>Возможности</b></a> ·
-  <a href="#установка"><b>Установка</b></a> ·
+  <a href="#official-builds"><b>Download</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#installation"><b>Installation</b></a> ·
   <a href="#android"><b>Android</b></a> ·
-  <a href="#основные-клавиши"><b>Клавиши</b></a> ·
-  <a href="docs/APPEARANCE.md"><b>Настройка вида</b></a> ·
-  <a href="docs/SECURITY.md"><b>Безопасность</b></a>
+  <a href="#keybindings"><b>Keybindings</b></a> ·
+  <a href="docs/APPEARANCE.md"><b>Appearance</b></a> ·
+  <a href="docs/SECURITY.md"><b>Security</b></a>
 </p>
 
 ---
@@ -49,200 +49,200 @@
 <p align="center">
   <img src="assets/demo.gif" alt="music-cli demo" width="820" />
   <br/>
-  <sub><a href="docs/APPEARANCE.md">Как настроить шрифт, цвета и HD-обложки как на видео →</a></sub>
+  <sub><a href="docs/APPEARANCE.md">How to configure font, transparency, and HD covers like in the video →</a></sub>
 </p>
 
 <p align="center">
-  <img src="assets/platforms-card.svg" alt="Экосистема music-cli: 5 источников, ядро Rust, 5 платформ" width="100%" />
+  <img src="assets/platforms-card.svg" alt="music-cli ecosystem: 5 audio sources, Rust core, 5 platforms" width="100%" />
 </p>
 
 ---
 
-## Возможности
+## Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🎧 Hi-Res звук из коробки</h3>
-      Один бинарник без внешних кодеков: <b>FLAC, WAV, ALAC, MP3, OGG, Opus, AAC/M4A</b>, sinc-ресемплинг (<code>rubato</code>).<br/>
-      • <b>Windows:</b> WASAPI Shared + событийный <b>WASAPI Exclusive</b> с выбором ЦАП (<code>O</code>)<br/>
+      <h3>🎧 Hi-Res Audio Out of the Box</h3>
+      Single binary with zero external codecs: <b>FLAC, WAV, ALAC, MP3, OGG, Opus, AAC/M4A</b>, sinc resampling (<code>rubato</code>).<br/>
+      • <b>Windows:</b> WASAPI Shared + event-driven <b>WASAPI Exclusive</b> with DAC selection (<code>O</code>)<br/>
       • <b>Linux:</b> ALSA / PipeWire / PulseAudio (F32/F64/I32/I16/U16)<br/>
-      • <b>macOS:</b> нативный CoreAudio и автовосстановление при отключении ЦАП
+      • <b>macOS:</b> native CoreAudio with auto-recovery on DAC disconnect
     </td>
     <td width="50%" valign="top">
-      <h3>🎨 Обложки, FFT и Zen-караоке</h3>
-      • Режимы обложек: <code>ASCII</code>, <code>Pixel</code> (<code>▀</code>) и <code>HD</code> (Kitty / Sixel / iTerm2)<br/>
-      • Анимации: <code>диск</code>, <code>3d ось</code>, <code>статика</code> (<code>V</code>), сборка частицами<br/>
-      • Живой <b>FFT-визуализатор</b> вокруг обложки или столбиками (<code>E</code>)<br/>
-      • <b>Караоке</b> с подсветкой активного слова (<code>.lrc</code>, теги, <code>lrclib.net</code>, прикрепление <code>T</code>)
+      <h3>🎨 Covers, FFT & Zen Karaoke</h3>
+      • Cover modes: <code>ASCII</code>, <code>Pixel</code> (<code>▀</code>), and <code>HD</code> (Kitty / Sixel / iTerm2)<br/>
+      • Animations: <code>disc</code>, <code>3d axis</code>, <code>static</code> (<code>V</code>), particle assembly<br/>
+      • Live <b>FFT visualizer</b> around the cover or as bars (<code>E</code>)<br/>
+      • <b>Karaoke</b> with active word highlighting (<code>.lrc</code>, tags, <code>lrclib.net</code>, attach with <code>T</code>)
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🌐 5 источников музыки</h3>
-      • <b>[1] Локальная библиотека:</b> все треки (<code>F1</code>), папки-плейлисты (<code>F4</code>), мгновенная индексация<br/>
-      • <b>[2] YouTube Music:</b> каталог, «Моя волна», стрим с перемоткой, скачивание с тегами и обложкой (<code>D</code>)<br/>
-      • <b>[3] Интернет-радио:</b> 21+ станция (Radio Paradise FLAC, SomaFM, Nightride FM) + <code>radio-browser.info</code><br/>
-      • <b>[4] Яндекс Музыка:</b> поиск, «Моя волна», лайки, плейлисты (<code>L</code>)<br/>
-      • <b>[5] SoundCloud:</b> поиск, стриминг, лайки и плейлисты (<code>L</code>)
+      <h3>🌐 5 Music Sources</h3>
+      • <b>[1] Local Library:</b> all tracks (<code>F1</code>), folder playlists (<code>F4</code>), instant indexing<br/>
+      • <b>[2] YouTube Music:</b> catalog, "My Vibe", seekable streaming, download with tags & cover (<code>D</code>)<br/>
+      • <b>[3] Internet Radio:</b> 21+ stations (Radio Paradise FLAC, SomaFM, Nightride FM) + <code>radio-browser.info</code><br/>
+      • <b>[4] Yandex Music:</b> search, "My Vibe", likes, playlists (<code>L</code>)<br/>
+      • <b>[5] SoundCloud:</b> search, streaming, likes, and playlists (<code>L</code>)
     </td>
     <td width="50%" valign="top">
-      <h3>🎛️ EQ, фон, плейлисты и Discord</h3>
-      • <b>5-полосный эквалайзер</b> в реальном времени с пресетами (Flat, Bass Boost, Vocal, Rock, Electronic, Acoustic, Custom)<br/>
-      • <b>Фоновое управление:</b> Windows SMTC + глобальные хоткеи + трей (<code>F8</code>), Linux MPRIS2<br/>
-      • <b>Импорт плейлистов (<code>F7</code>):</b> ссылки Spotify, <code>.m3u/.m3u8</code>, <code>.csv</code> Exportify, <code>.txt</code>, <code>.json</code><br/>
-      • <b>Discord Rich Presence</b> в настройках (<code>O</code>) без сторонних библиотек
+      <h3>🎛️ EQ, Background, Playlists & Discord</h3>
+      • <b>5-band equalizer</b> in real time with presets (Flat, Bass Boost, Vocal, Rock, Electronic, Acoustic, Custom)<br/>
+      • <b>Background controls:</b> Windows SMTC + global hotkeys + tray (<code>F8</code>), Linux MPRIS2<br/>
+      • <b>Playlist import (<code>F7</code>):</b> Spotify links, <code>.m3u/.m3u8</code>, <code>.csv</code> Exportify, <code>.txt</code>, <code>.json</code><br/>
+      • <b>Discord Rich Presence</b> in settings (<code>O</code>) with zero third-party libraries
     </td>
   </tr>
 </table>
 
 ---
 
-## Официальные сборки
+## Official Builds
 
 > [!TIP]
-> Все официальные бинарники собираются автоматически в GitHub Actions и публикуются с контрольными суммами `SHA256SUMS` на странице [GitHub Releases](https://github.com/noobsera13-hash/music-cli/releases/latest).
+> All official binaries are built automatically in GitHub Actions and published with `SHA256SUMS` checksums on [GitHub Releases](https://github.com/ivluk4/music-cli/releases/latest).
 
-| Платформа | Способ установки | Файл в релизе |
+| Platform | Install Method | Release File |
 |---|---|---|
-| **Windows x64** | [PowerShell-установщик](#windows-powershell) | `music.exe` |
-| **Windows x86 (32 бита)** | [Тот же установщик PowerShell](#windows-powershell) | `music-windows-x86.exe` |
-| **Arch Linux / Manjaro / EndeavourOS** | [Готовый пакет `pacman -U`](#arch-linux-manjaro-и-endeavouros-x86_64) | `music-cli-<версия>-1-x86_64.pkg.tar.zst` |
-| **Ubuntu / Debian / Fedora / Linux x64** | [Скрипт `install.sh`](#ubuntu-debian-fedora-и-другие-linux-x86_64) | `music-linux-x86_64` |
-| **Linux ARM64 и др.** | [Сборка из исходников](#сборка-из-исходников) | Исходники |
-| **macOS (Apple Silicon & Intel)** | [Скрипт `install.sh`](#macos-apple-silicon-и-intel) | `music-macos-arm64`, `music-macos-x86_64` |
-| **Android 8.0+** | [Нативное приложение (Compose + Media3)](#android) | `music-cli-android.apk` |
-| **Termux (Android CLI)** | [Сборка в Termux](docs/TERMUX.md) | `scripts/build-termux.sh` |
+| **Windows x64** | [PowerShell installer](#windows-powershell) | `music.exe` |
+| **Windows x86 (32-bit)** | [Same PowerShell installer](#windows-powershell) | `music-windows-x86.exe` |
+| **Arch Linux / Manjaro / EndeavourOS** | [Prebuilt `pacman -U` package](#arch-linux-manjaro-and-endeavouros-x86_64) | `music-cli-<version>-1-x86_64.pkg.tar.zst` |
+| **Ubuntu / Debian / Fedora / Linux x64** | [`install.sh` script](#ubuntu-debian-fedora-and-other-linux-x86_64) | `music-linux-x86_64` |
+| **Linux ARM64 & others** | [Build from source](#build-from-source) | Source |
+| **macOS (Apple Silicon & Intel)** | [`install.sh` script](#macos-apple-silicon-and-intel) | `music-macos-arm64`, `music-macos-x86_64` |
+| **Android 8.0+** | [Native app (Compose + Media3)](#android) | `music-cli-android.apk` |
+| **Termux (Android CLI)** | [Build in Termux](docs/TERMUX.md) | `scripts/build-termux.sh` |
 
 <p align="center">
-  <a href="https://github.com/noobsera13-hash/music-cli/releases/latest">
-    <img src="https://img.shields.io/badge/Скачать_последний_релиз-GitHub_Releases-3FE0A8?style=for-the-badge&logo=github&logoColor=0D1117&labelColor=102924" alt="Скачать последний релиз" />
+  <a href="https://github.com/ivluk4/music-cli/releases/latest">
+    <img src="https://img.shields.io/badge/Download_Latest_Release-GitHub_Releases-3FE0A8?style=for-the-badge&logo=github&logoColor=0D1117&labelColor=102924" alt="Download Latest Release" />
   </a>
   <a href="docs/SECURITY.md">
-    <img src="https://img.shields.io/badge/SHA--256_и_Безопасность-docs%2FSECURITY.md-5CE1E6?style=for-the-badge&logo=shield&logoColor=0D1117&labelColor=132232" alt="Безопасность и SHA-256" />
+    <img src="https://img.shields.io/badge/SHA--256_&_Security-docs%2FSECURITY.md-5CE1E6?style=for-the-badge&logo=shield&logoColor=0D1117&labelColor=132232" alt="Security and SHA-256" />
   </a>
 </p>
 
 ---
 
-## Установка
+## Installation
 
 ### Windows (PowerShell)
 
 ```powershell
-irm https://raw.githubusercontent.com/noobsera13-hash/music-cli/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/ivluk4/music-cli/main/install.ps1 | iex
 ```
 
-Установщик сам выбирает `music.exe` (x64) или `music-windows-x86.exe` (x86), проверяет `SHA256SUMS` и добавляет команду в `PATH`. Для запуска может понадобиться Visual C++ Redistributable той же разрядности.
+The installer automatically picks `music.exe` (x64) or `music-windows-x86.exe` (x86), verifies `SHA256SUMS`, and adds the command to `PATH`. Running it may require the Visual C++ Redistributable of the matching architecture.
 
 <details>
-<summary>Установка через CMD или с другим именем команды (<code>music-cli</code>)</summary>
+<summary>Install via CMD or with a custom command name (<code>music-cli</code>)</summary>
 
-**CMD (Командная строка):**
+**CMD (Command Prompt):**
 ```cmd
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/noobsera13-hash/music-cli/main/install.ps1 | iex"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/ivluk4/music-cli/main/install.ps1 | iex"
 ```
 
-**Если команда `music` уже занята:**
+**If the `music` command is already taken:**
 ```powershell
-irm https://raw.githubusercontent.com/noobsera13-hash/music-cli/main/install.ps1 -OutFile install.ps1
+irm https://raw.githubusercontent.com/ivluk4/music-cli/main/install.ps1 -OutFile install.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -CommandName music-cli
 ```
 
 </details>
 
-### Ubuntu, Debian, Fedora и другие Linux (x86_64)
+### Ubuntu, Debian, Fedora, and Other Linux (x86_64)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/noobsera13-hash/music-cli/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ivluk4/music-cli/main/install.sh | sh
 ```
 
-Скачивает готовый `music-linux-x86_64` и сверяет SHA-256 по `SHA256SUMS`. Нужны совместимая glibc и ALSA (`libasound2` / `libasound2t64` в Debian/Ubuntu, `alsa-lib` в Fedora). Для другого имени команды передай `sh -s -- --name music-cli`.
+Downloads the prebuilt `music-linux-x86_64` and verifies SHA-256 against `SHA256SUMS`. Requires a compatible glibc and ALSA (`libasound2` / `libasound2t64` on Debian/Ubuntu, `alsa-lib` on Fedora). For a different command name, pass `sh -s -- --name music-cli`.
 
-### Arch Linux, Manjaro и EndeavourOS (x86_64)
+### Arch Linux, Manjaro, and EndeavourOS (x86_64)
 
-Скачай готовый `music-cli-<версия>-1-x86_64.pkg.tar.zst` из [GitHub Releases](https://github.com/noobsera13-hash/music-cli/releases/latest) (собирается автоматически через `arch-package.yml`, без компиляции Rust на твоём ПК):
+Download the prebuilt `music-cli-<version>-1-x86_64.pkg.tar.zst` from [GitHub Releases](https://github.com/ivluk4/music-cli/releases/latest) (built automatically via `arch-package.yml`, no local Rust compilation required):
 
 ```sh
 sudo pacman -U ./music-cli-*-x86_64.pkg.tar.zst
 ```
 
-### macOS (Apple Silicon и Intel)
+### macOS (Apple Silicon and Intel)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/noobsera13-hash/music-cli/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ivluk4/music-cli/main/install.sh | sh
 ```
 
-Установщик выбирает `music-macos-arm64` или `music-macos-x86_64` и проверяет `SHA256SUMS`. HD-обложки работают в Kitty, iTerm2 и терминалах с Sixel; помощник YouTube Music автоматически ставит универсальный `yt-dlp_macos` с проверкой SHA-256.
+The installer selects `music-macos-arm64` or `music-macos-x86_64` and verifies `SHA256SUMS`. HD covers work in Kitty, iTerm2, and Sixel-capable terminals; the YouTube Music helper automatically installs the universal `yt-dlp_macos` with SHA-256 verification.
 
 > [!NOTE]
-> Для обновления закрой плеер и запусти тот же установщик. На Windows после первой установки открой новое окно терминала; на Linux/macOS убедись, что `$HOME/.local/bin` есть в `PATH`.
+> To update, close the player and run the same installer again. On Windows, open a new terminal window after the first install; on Linux/macOS, make sure `$HOME/.local/bin` is in `PATH`.
 
 ---
 
 ## Android
 
-Для **Android 8.0+** доступно отдельное нативное приложение на **Kotlin + Jetpack Compose + AndroidX Media3 (ExoPlayer)** в фирменном терминальном стиле `music-cli`:
+For **Android 8.0+**, a dedicated native app built with **Kotlin + Jetpack Compose + AndroidX Media3 (ExoPlayer)** is available in the signature `music-cli` terminal style:
 
-- Локальная медиатека (FLAC, MP3 и др. через MediaStore) с поиском, фильтром по папкам и обложками
-- Поиск по каталогу YouTube Music, очередь, повтор, перемешивание и перемотка
-- Фоновое воспроизведение (`MediaSessionService`), уведомление и управление с экрана блокировки
+- Local media library (FLAC, MP3, etc. via MediaStore) with search, folder filter, and album art
+- YouTube Music catalog search, queue, repeat, shuffle, and seeking
+- Background playback (`MediaSessionService`), media notification, and lock-screen controls
 
-Скачай `music-cli-android.apk` и `SHA256SUMS` из [GitHub Releases](https://github.com/noobsera13-hash/music-cli/releases/latest). Подробности о сборке и разрешениях — в [android/README.md](android/README.md).
+Download `music-cli-android.apk` and `SHA256SUMS` from [GitHub Releases](https://github.com/ivluk4/music-cli/releases/latest). See [android/README.md](android/README.md) for build details and permissions.
 
 ---
 
-## Запуск в терминале
+## Running in the Terminal
 
 ```sh
-music                # восстановить прошлую папку и вкладку
-music ~/Music        # Linux / macOS — открыть конкретную папку
-music "D:\Music"     # Windows — открыть конкретную папку
+music                # restore last folder and tab
+music ~/Music        # Linux / macOS — open a specific folder
+music "D:\Music"     # Windows — open a specific folder
 ```
 
-- `F1` — **все треки** библиотеки без дублей (приоритет у копии ближе к корню).
-- `F4` — **плейлисты** по папкам; `F5` — играть всю папку с подпапками.
-- `F7` — **импорт плейлистов** из `.m3u/.m3u8`, `.csv` (Exportify/Spotify), `.txt`, `.json` и публичных ссылок Spotify (`open.spotify.com/...`) с сопоставлением по локальной библиотеке и YouTube Music.
+- `F1` — **all tracks** in the library without duplicates (prefers copies closer to the root).
+- `F4` — **folder playlists**; `F5` — play an entire folder including subfolders.
+- `F7` — **import playlists** from `.m3u/.m3u8`, `.csv` (Exportify/Spotify), `.txt`, `.json`, and public Spotify links (`open.spotify.com/...`), matching against your local library and YouTube Music.
 
-## Основные клавиши
+## Keybindings
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| `Space` | Пауза / Пуск |
-| `←` / `→` | Перемотка −10с / +10с |
-| `N` / `P` | Следующий / Предыдущий трек |
-| `Tab` / `F` | Вид плеера: Split → Обложка + караоке → Обложка \| текст → Чистая обложка · `Esc` назад |
-| `V` / `G` / `E` | Режим обложки (`диск` / `3d ось` / `статика`) · `ASCII → Pixel → HD` · FFT-визуализатор |
-| `H` / `Р` | Показать или скрыть руки в Zen-режиме |
-| `1`–`5` | Локальные / YouTube Music / Радио / Яндекс Музыка / SoundCloud |
-| `/` · `S` · `Z` / `R` | Поиск · Сортировка (`Shift+S` — обратная) · Перемешать (`⇄`) / Повтор (`↻`) |
-| `D` / `B` / `L` | Скачать трек с тегами (YTM) · Избранное радио · Вход в аккаунт (Яндекс / SoundCloud) |
-| `O` | Настройки: папка (`C`), ЦАП, WASAPI (`M`), эквалайзер, фоновое управление, Discord RPC |
-| `F7` / `F8` / `T` | Импорт плейлистов · Трей Windows · Прикрепить локальный текст (`.lrc` / `.txt`) |
-| `?` / `Q` | Справка / Выход |
+| `Space` | Play / Pause |
+| `←` / `→` | Seek −10s / +10s |
+| `N` / `P` | Next / Previous track |
+| `Tab` / `F` | Player view: Split → Cover + Karaoke → Cover \| Lyrics → Clean Cover · `Esc` back |
+| `V` / `G` / `E` | Cover mode (`disc` / `3d axis` / `static`) · `ASCII → Pixel → HD` · FFT visualizer |
+| `H` | Show or hide hands in Zen mode |
+| `1`–`5` | Local / YouTube Music / Radio / Yandex Music / SoundCloud |
+| `/` · `S` · `Z` / `R` | Search · Sort (`Shift+S` — reverse) · Shuffle (`⇄`) / Repeat (`↻`) |
+| `D` / `B` / `L` | Download track with tags (YTM) · Radio favorites · Account login (Yandex / SoundCloud) |
+| `O` | Settings: folder (`C`), DAC, WASAPI (`M`), equalizer, background controls, Discord RPC |
+| `F7` / `F8` / `T` | Import playlists · Windows tray · Attach local lyrics (`.lrc` / `.txt`) |
+| `?` / `Q` | Help / Quit |
 
 ---
 
-## Подробности и тонкая настройка
+## Details & Fine-Tuning
 
 <details>
-<summary><b>🎛️ Эквалайзер, Discord Rich Presence и локальные тексты</b></summary>
+<summary><b>🎛️ Equalizer, Discord Rich Presence, and Local Lyrics</b></summary>
 
-- **Эквалайзер (`O → Эквалайзер`):** включи клавишей `Enter`, стрелками `←` / `→` выбирай пресет (`Flat`, `Bass Boost`, `Vocal`, `Rock`, `Electronic`, `Acoustic`) или крути полосы от −12 до +12 дБ (сохраняется в `Custom`).
-- **Discord Rich Presence (`O → Фоновое управление`):** укажи Application ID из [Discord Developer Portal](https://discord.com/developers/applications) и включи интеграцию. Показывает трек, исполнителя, альбом и таймер; на паузе очищается. По умолчанию выключено.
-- **Локальный текст (`T`):** на выделенном локальном треке или в Zen укажи путь к UTF-8 `.lrc`/`.txt` или переключись по `Tab` для вставки текста и сохрани через `F2`. Таймкоды LRC подхватываются сразу.
+- **Equalizer (`O → Equalizer`):** toggle with `Enter`, use `←` / `→` to pick a preset (`Flat`, `Bass Boost`, `Vocal`, `Rock`, `Electronic`, `Acoustic`), or adjust bands from −12 to +12 dB (saved as `Custom`).
+- **Discord Rich Presence (`O → Background`):** enter your Application ID from the [Discord Developer Portal](https://discord.com/developers/applications) and enable the integration. Displays track, artist, album, and elapsed timer; clears on pause. Disabled by default.
+- **Local Lyrics (`T`):** on a selected local track or in Zen mode, enter the path to a UTF-8 `.lrc`/`.txt` file, or press `Tab` to paste lyrics directly and save with `F2`. LRC timestamps are picked up immediately.
 
 </details>
 
 <details>
-<summary><b>⌨️ Фоновое управление, трей и конфиг хоткеев</b></summary>
+<summary><b>⌨️ Background Controls, System Tray, and Hotkey Config</b></summary>
 
-- **Windows:** системная медиапанель (SMTC), медиаклавиши и кнопки гарнитуры работают в фоне. В `O → Фоновое управление` можно переназначить сочетания и включить трей (`F8` скрывает/возвращает классическую консоль; в Windows Terminal меню трея активно без скрытия общего окна).
-- **Linux:** медиаклавиши работают через MPRIS2 (например, `playerctl --player=music_cli play-pause`, `next`, `previous`). При отсутствии D-Bus плеер продолжает работать штатно.
-- **macOS:** медиаклавиши в терминалах с поддержкой протокола Kitty, Discord RPC через локальный сокет.
-- **Восстановление ЦАП:** при отключении устройства плеер автоматически переключается на системный выход и сохраняет позицию локального трека.
+- **Windows:** system media overlay (SMTC), media keys, and headset buttons work in the background. In `O → Background`, you can rebind shortcuts and enable the tray icon (`F8` hides/restores a classic console window; in Windows Terminal, the tray menu works without hiding the shared window).
+- **Linux:** media keys work via MPRIS2 (e.g. `playerctl --player=music_cli play-pause`, `next`, `previous`). If D-Bus is unavailable, the player continues running normally.
+- **macOS:** media keys in terminals supporting the Kitty keyboard protocol, Discord RPC via local Unix socket.
+- **DAC Recovery:** if the audio device disconnects, the player automatically falls back to the system default output and preserves the local track position.
 
-| Поле в `config.json` | По умолчанию |
+| Field in `config.json` | Default |
 |---|---|
 | `global_hotkeys_enabled` | `true` |
 | `hotkey_play_pause` | `Ctrl+Alt+Space` |
@@ -250,28 +250,28 @@ music "D:\Music"     # Windows — открыть конкретную папк�
 | `hotkey_previous` | `Ctrl+Alt+Left` |
 | `tray_enabled` | `true` (Windows) |
 
-Поддерживаются модификаторы `Ctrl`, `Alt`, `Shift`, `Super` (`Win`) и клавиши `Space`, стрелки, `A`–`Z`, `0`–`9`, `F1`–`F12`, `MediaPlayPause`, `MediaNext`, `MediaPrev`.
+Supported modifiers: `Ctrl`, `Alt`, `Shift`, `Super` (`Win`), and keys: `Space`, arrow keys, `A`–`Z`, `0`–`9`, `F1`–`F12`, `MediaPlayPause`, `MediaNext`, `MediaPrev`.
 
 </details>
 
 <details>
-<summary><b>🧹 Кэш и удаление</b></summary>
+<summary><b>🧹 Cache & Uninstall</b></summary>
 
-- `music --cache-info` — пути и размеры настроек, индекса, кэша текстов и скачанных треков.
-- `music --clear-cache` — очистка индекса библиотеки и кэша текстов (перед очисткой закрой другие копии плеера).
-- **Удаление Windows:** `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall` (добавь `-PurgeData` для удаления настроек и кэша).
-- **Удаление Linux / macOS:** `sh install.sh --uninstall` (добавь `--purge-data` для очистки данных).
-- **Удаление Arch:** `sudo pacman -Rns music-cli`.
+- `music --cache-info` — paths and sizes of settings, library index, lyrics cache, and downloaded tracks.
+- `music --clear-cache` — clears the library index and lyrics cache (close other running instances first).
+- **Uninstall Windows:** `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall` (add `-PurgeData` to remove settings and cache).
+- **Uninstall Linux / macOS:** `sh install.sh --uninstall` (add `--purge-data` to remove data).
+- **Uninstall Arch:** `sudo pacman -Rns music-cli`.
 
-Локальная музыка и скачанные треки при удалении не трогаются.
+Local music and downloaded tracks are never deleted during uninstallation.
 
 </details>
 
 <details>
-<summary id="сборка-из-исходников"><b>🛠️ Сборка из исходников (Linux, macOS, Termux)</b></summary>
+<summary id="build-from-source"><b>🛠️ Build from Source (Linux, macOS, Termux)</b></summary>
 
-**Linux (ARM64 и другие архитектуры):**
-Нужны Rust (`cargo`), C-компилятор, `pkg-config` и заголовки ALSA:
+**Linux (ARM64 and other architectures):**
+Requires Rust (`cargo`), a C compiler, `pkg-config`, and ALSA headers:
 - Debian / Ubuntu: `sudo apt install libasound2-dev pkg-config`
 - Fedora: `sudo dnf install alsa-lib-devel pkgconf-pkg-config`
 - Arch: `sudo pacman -S alsa-lib pkgconf`
@@ -282,31 +282,31 @@ install -Dm755 target/release/term-player "$HOME/.local/bin/music"
 ```
 
 **macOS:**
-Установи [Rust](https://rustup.rs/) и Command Line Tools:
+Install [Rust](https://rustup.rs/) and Command Line Tools:
 ```sh
 xcode-select --install
 ./scripts/build-macos.sh
 ```
-Для кросс-сборки Intel на Apple Silicon: `CARGO_TARGET=x86_64-apple-darwin ./scripts/build-macos.sh --no-install`.
+For Intel cross-compilation on Apple Silicon: `CARGO_TARGET=x86_64-apple-darwin ./scripts/build-macos.sh --no-install`.
 
 **Termux (Android CLI):**
-Инструкция и скрипт `scripts/build-termux.sh` — в [docs/TERMUX.md](docs/TERMUX.md).
+Instructions and `scripts/build-termux.sh` are in [docs/TERMUX.md](docs/TERMUX.md).
 
 </details>
 
 ---
 
-## Участники
+## Contributors
 
-- [@obezglavlen](https://github.com/obezglavlen) — первая версия поддержки macOS ([PR #12](https://github.com/noobsera13-hash/music-cli/pull/12))
-- [@mijock](https://github.com/mijock) — исправление HTTP 403 при старте нового потока YouTube Music ([PR #15](https://github.com/noobsera13-hash/music-cli/pull/15))
-- [@vrtxm](https://github.com/vrtxm) и [@scitchy](https://github.com/scitchy) — идеи и пользовательские форки для Яндекс Музыки и SoundCloud
-- [@Namilsk](https://github.com/Namilsk) — помощь с пакетом Arch Linux ([PR #1](https://github.com/noobsera13-hash/music-cli/pull/1))
+- [@obezglavlen](https://github.com/obezglavlen) — initial macOS support ([PR #12](https://github.com/noobsera13-hash/music-cli/pull/12))
+- [@mijock](https://github.com/mijock) — fix HTTP 403 when starting a new YouTube Music stream ([PR #15](https://github.com/noobsera13-hash/music-cli/pull/15))
+- [@vrtxm](https://github.com/vrtxm) and [@scitchy](https://github.com/scitchy) — ideas and community forks for Yandex Music and SoundCloud
+- [@Namilsk](https://github.com/Namilsk) — Arch Linux packaging help ([PR #1](https://github.com/noobsera13-hash/music-cli/pull/1))
 
-Спасибо всем участникам и сообществу Telegram за тестирование, багрепорты и идеи для новых платформ!
+Thanks to all contributors and the Telegram community for testing, bug reports, and ideas for new platforms!
 
 ---
 
 <p align="center">
-  <sub>Сделано на Rust · Распространяется под лицензией <a href="LICENSE">MIT</a></sub>
+  <sub>Built with Rust · Licensed under <a href="LICENSE">MIT</a></sub>
 </p>

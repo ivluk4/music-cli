@@ -226,7 +226,7 @@ pub fn load_config() -> (AppConfig, Option<String>) {
         Ok(config) => (config, None),
         Err(error) => (
             AppConfig::default(),
-            Some(format!("Не удалось прочитать настройки: {error}")),
+            Some(format!("Failed to read settings: {error}")),
         ),
     }
 }
@@ -234,7 +234,7 @@ pub fn load_config() -> (AppConfig, Option<String>) {
 fn read_config(path: &Path) -> io::Result<AppConfig> {
     match fs::read(path) {
         Ok(raw) => serde_json::from_slice(&raw).map_err(|error| {
-            io::Error::other(format!("некорректный JSON, строка {}", error.line()))
+            io::Error::other(format!("invalid JSON, line {}", error.line()))
         }),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(AppConfig::default()),
         Err(err) => Err(err),
@@ -377,14 +377,14 @@ fn resolve_startup_library_at(
         {
             if !is_supported_audio(&file) {
                 return StartupLibrary::NeedsPicker(Some(format!(
-                    "Неподдерживаемый аудиофайл: {}",
+                    "Unsupported audio file: {}",
                     path.display()
                 )));
             }
             return match fs::File::open(&file) {
                 Ok(_) => StartupLibrary::SingleFile(file),
                 Err(error) => StartupLibrary::NeedsPicker(Some(format!(
-                    "Файл недоступен: {} ({error})",
+                    "File unavailable: {} ({error})",
                     path.display()
                 ))),
             };
@@ -430,7 +430,7 @@ pub fn normalize_roots(paths: &[impl AsRef<Path>]) -> Result<Vec<PathBuf>, Strin
         let path = path.as_ref();
         let (root, identity) = identify_path(path)
             .and_then(|(root, identity)| fs::read_dir(&root).map(|_| (root, identity)))
-            .map_err(|error| format!("Папка недоступна: {} ({error})", path.display()))?;
+            .map_err(|error| format!("Folder unavailable: {} ({error})", path.display()))?;
         if seen.insert(identity) {
             roots.push(root);
         }
@@ -453,13 +453,13 @@ fn identify_path(path: &Path) -> io::Result<(PathBuf, PathBuf)> {
 pub fn suggested_music_folders() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
-        out.push((format!("текущая папка ({})", cwd.display()), cwd));
+        out.push((format!("current folder ({})", cwd.display()), cwd));
     }
     #[cfg(windows)]
     if let Ok(profile) = std::env::var("USERPROFILE") {
         let music = PathBuf::from(profile).join("Music");
         if music.is_dir() && !out.iter().any(|(_, p)| p == &music) {
-            out.push((format!("Музыка ({})", music.display()), music));
+            out.push((format!("Music ({})", music.display()), music));
         }
     }
     #[cfg(not(windows))]
@@ -469,17 +469,15 @@ pub fn suggested_music_folders() -> Vec<(String, PathBuf)> {
         {
             let music = PathBuf::from(xdg_music);
             if music.is_dir() && !out.iter().any(|(_, p)| p == &music) {
-                out.push((format!("Музыка ({})", music.display()), music));
+                out.push((format!("Music ({})", music.display()), music));
             }
         }
         if let Ok(home) = std::env::var("HOME")
             && !home.is_empty()
         {
-            for sub in ["Music", "Музыка"] {
-                let music = PathBuf::from(&home).join(sub);
-                if music.is_dir() && !out.iter().any(|(_, p)| p == &music) {
-                    out.push((format!("Музыка ({})", music.display()), music));
-                }
+            let music = PathBuf::from(&home).join("Music");
+            if music.is_dir() && !out.iter().any(|(_, p)| p == &music) {
+                out.push((format!("Music ({})", music.display()), music));
             }
         }
     }
@@ -607,7 +605,7 @@ mod tests {
     #[test]
     fn cli_single_audio_file_is_a_separate_session() {
         let dir = TestDir::new();
-        let file = dir.0.join("Песня.FLAC");
+        let file = dir.0.join("Song.FLAC");
         fs::write(&file, b"").unwrap();
         let cfg = AppConfig {
             library_roots: vec![dir.0.clone()],
@@ -627,9 +625,9 @@ mod tests {
     #[test]
     fn invalid_explicit_arguments_open_picker_with_a_reason() {
         let dir = TestDir::new();
-        let invalid = dir.0.join("не музыка.txt");
+        let invalid = dir.0.join("not music.txt");
         fs::write(&invalid, b"").unwrap();
-        for path in [invalid, dir.0.join("нет такой папки")] {
+        for path in [invalid, dir.0.join("no such folder")] {
             let StartupLibrary::NeedsPicker(Some(reason)) = resolve_startup_library_at(
                 std::slice::from_ref(&path),
                 &AppConfig::default(),
@@ -644,7 +642,7 @@ mod tests {
     #[test]
     fn cwd_with_nested_audio_is_discovered_only_without_saved_roots() {
         let dir = TestDir::new();
-        let cwd = dir.0.join("Музыка");
+        let cwd = dir.0.join("Music");
         let deep = cwd.join("a").join("b").join("c");
         fs::create_dir_all(&deep).unwrap();
         fs::write(deep.join("track.ogg"), b"").unwrap();
@@ -705,7 +703,7 @@ mod tests {
     fn legacy_config_defaults_to_unicode_icons() {
         let cfg: AppConfig = serde_json::from_str(
             r#"{
-            "version": 1, "library_roots": ["D:\\Музыка"], "volume": 0.6,
+            "version": 1, "library_roots": ["D:\\Music"], "volume": 0.6,
             "shuffle": true, "repeat": "One", "sort_field": "Album",
             "sort_dir": "Desc", "cover_mode": "Disc", "glyph_palette": "Ascii",
             "visualizer_mode": "Bars", "zen_layout": "CoverLyrics",
@@ -715,7 +713,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.version, 1);
-        assert_eq!(cfg.library_roots, vec![PathBuf::from(r"D:\Музыка")]);
+        assert_eq!(cfg.library_roots, vec![PathBuf::from(r"D:\Music")]);
         assert_eq!(cfg.repeat, RepeatMode::One);
         assert_eq!(cfg.icon_set, IconSet::Unicode);
         assert!(cfg.shuffle);

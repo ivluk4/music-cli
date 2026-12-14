@@ -72,7 +72,7 @@ pub fn search(
         return Ok(Vec::new());
     }
     let mut url = url::Url::parse(&format!("{API}/search"))
-        .map_err(|_| "Некорректный адрес поиска Яндекс Музыки")?;
+        .map_err(|_| "Invalid Yandex Music search URL")?;
     url.query_pairs_mut()
         .append_pair("text", text)
         .append_pair("type", "track")
@@ -87,18 +87,18 @@ pub fn search(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Поиск Яндекс Музыки", status));
+        return Err(http_error("Yandex Music search", status));
     }
     let body = response
         .body_mut()
         .with_config()
         .limit(2 * 1024 * 1024)
         .read_to_vec()
-        .map_err(|_| "Некорректный ответ поиска Яндекс Музыки")?;
-    let parsed = parse_search(&body).map_err(|_| "Некорректный ответ поиска Яндекс Музыки")?;
+        .map_err(|_| "Invalid Yandex Music search response")?;
+    let parsed = parse_search(&body).map_err(|_| "Invalid Yandex Music search response")?;
     let tracks = parsed
         .result
         .and_then(|r| r.tracks)
@@ -171,7 +171,7 @@ pub fn resolve_stream(
     token: Option<&str>,
 ) -> Result<ResolvedYmStream, String> {
     if !item.available {
-        return Err("Этот трек недоступен для текущего аккаунта Яндекс Музыки".into());
+        return Err("This track is unavailable for the current Yandex Music account".into());
     }
     let track_id = item.api_id();
     let mut request = agent.get(format!("{API}/tracks/{track_id}/download-info"));
@@ -183,23 +183,23 @@ pub fn resolve_stream(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Яндекс Музыка", status));
+        return Err(http_error("Yandex Music", status));
     }
     let parsed: DownloadInfoResponse = response
         .body_mut()
         .with_config()
         .limit(256 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекс Музыки")?;
+        .map_err(|_| "Invalid Yandex Music response")?;
     let variants = parsed
         .result
         .filter(|v| !v.is_empty())
-        .ok_or("Яндекс Музыка не отдала ссылку на этот трек")?;
+        .ok_or("Yandex Music did not return a link for this track")?;
     let best = select_best_variant(&variants)
-        .ok_or("Яндекс Музыка не вернула поддерживаемый поток для этого трека")?;
+        .ok_or("Yandex Music did not return a supported stream for this track")?;
 
     let mut xml = String::new();
     let mut xml_response = agent
@@ -208,22 +208,22 @@ pub fn resolve_stream(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Не удалось получить ссылку на поток Яндекс Музыки")?;
+        .map_err(|_| "Failed to fetch Yandex Music stream link")?;
     let xml_status = xml_response.status().as_u16();
     if !(200..300).contains(&xml_status) {
-        return Err(http_error("Поток Яндекс Музыки", xml_status));
+        return Err(http_error("Yandex Music stream", xml_status));
     }
     xml_response
         .body_mut()
         .as_reader()
         .take(64 * 1024)
         .read_to_string(&mut xml)
-        .map_err(|_| "Не удалось прочитать ссылку на поток Яндекс Музыки")?;
+        .map_err(|_| "Failed to read Yandex Music stream link")?;
 
-    let host = xml_tag(&xml, "host").ok_or("Яндекс Музыка: в ответе нет host")?;
-    let path = xml_tag(&xml, "path").ok_or("Яндекс Музыка: в ответе нет path")?;
-    let ts = xml_tag(&xml, "ts").ok_or("Яндекс Музыка: в ответе нет ts")?;
-    let s = xml_tag(&xml, "s").ok_or("Яндекс Музыка: в ответе нет s")?;
+    let host = xml_tag(&xml, "host").ok_or("Yandex Music: missing host in response")?;
+    let path = xml_tag(&xml, "path").ok_or("Yandex Music: missing path in response")?;
+    let ts = xml_tag(&xml, "ts").ok_or("Yandex Music: missing ts in response")?;
+    let s = xml_tag(&xml, "s").ok_or("Yandex Music: missing s in response")?;
     Ok(ResolvedYmStream {
         url: build_signed_stream_url(&host, &path, &ts, &s),
         ext: ext_for_codec(&best.codec),
@@ -263,16 +263,16 @@ pub fn request_device_code(agent: &ureq::Agent) -> Result<DeviceCode, String> {
             ("device_id", device_id.as_str()),
             ("device_name", DEVICE_NAME),
         ])
-        .map_err(|_| "Сервис входа Яндекса недоступен")?;
+        .map_err(|_| "Yandex sign-in service is unavailable")?;
     if !response.status().is_success() {
-        return Err(format!("Яндекс OAuth: HTTP {}", response.status().as_u16()));
+        return Err(format!("Yandex OAuth: HTTP {}", response.status().as_u16()));
     }
     response
         .body_mut()
         .with_config()
         .limit(64 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекс OAuth".to_string())
+        .map_err(|_| "Invalid Yandex OAuth response".to_string())
 }
 
 pub enum TokenPoll {
@@ -298,25 +298,25 @@ pub fn poll_token(agent: &ureq::Agent, device_code: &str) -> Result<TokenPoll, S
             ("client_id", CLIENT_ID),
             ("client_secret", CLIENT_SECRET),
         ])
-        .map_err(|_| "Сервис входа Яндекса недоступен")?;
+        .map_err(|_| "Yandex sign-in service is unavailable")?;
     let status = response.status().as_u16();
     let reply: TokenReply = response
         .body_mut()
         .with_config()
         .limit(64 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекс OAuth")?;
+        .map_err(|_| "Invalid Yandex OAuth response")?;
     if let Some(token) = reply.access_token.filter(|t| !t.is_empty()) {
         return Ok(TokenPoll::Token(token));
     }
     match reply.error.as_deref() {
         Some("authorization_pending") => Ok(TokenPoll::Pending),
         Some("slow_down") => Ok(TokenPoll::Pending),
-        Some("access_denied") => Err("Вход в Яндекс Музыку отклонён".into()),
-        Some("expired_token") => Err("Код входа истёк. Попробуй снова".into()),
-        Some(other) => Err(format!("Яндекс OAuth: {other}")),
-        None if status != 200 => Err(format!("Яндекс OAuth: HTTP {status}")),
-        None => Err("Некорректный ответ Яндекс OAuth".into()),
+        Some("access_denied") => Err("Yandex Music sign-in was denied".into()),
+        Some("expired_token") => Err("Sign-in code expired. Try again".into()),
+        Some(other) => Err(format!("Yandex OAuth: {other}")),
+        None if status != 200 => Err(format!("Yandex OAuth: HTTP {status}")),
+        None => Err("Invalid Yandex OAuth response".into()),
     }
 }
 
@@ -360,23 +360,23 @@ pub fn fetch_account_status(agent: &ureq::Agent, token: &str) -> Result<YmAccoun
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Аккаунт Яндекс Музыки", status));
+        return Err(http_error("Yandex Music account", status));
     }
     let parsed: StatusResponse = response
         .body_mut()
         .with_config()
         .limit(256 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекса (статус аккаунта)")?;
+        .map_err(|_| "Invalid Yandex response (account status)")?;
     let result = parsed
         .result
-        .ok_or("Яндекс Музыка не вернула данные аккаунта")?;
+        .ok_or("Yandex Music did not return account data")?;
     let account = result
         .account
-        .ok_or("Токен не подходит для аккаунта Яндекс Музыки")?;
+        .ok_or("Token is not valid for the Yandex Music account")?;
     let login = account.login.unwrap_or_default();
     let display_name = account
         .display_name
@@ -427,17 +427,17 @@ pub fn fetch_playlists(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Плейлисты Яндекс Музыки", status));
+        return Err(http_error("Yandex Music playlists", status));
     }
     let parsed: PlaylistsResp = response
         .body_mut()
         .with_config()
         .limit(2 * 1024 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекса (плейлисты)")?;
+        .map_err(|_| "Invalid Yandex response (playlists)")?;
     Ok(parsed
         .result
         .into_iter()
@@ -446,7 +446,7 @@ pub fn fetch_playlists(
             title: p
                 .title
                 .filter(|t| !t.trim().is_empty())
-                .unwrap_or_else(|| format!("Плейлист #{}", p.kind)),
+                .unwrap_or_else(|| format!("Playlist #{}", p.kind)),
             track_count: p.track_count.unwrap_or_default(),
         })
         .collect())
@@ -481,17 +481,17 @@ pub fn fetch_playlist_tracks(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Плейлист Яндекс Музыки", status));
+        return Err(http_error("Yandex Music playlist", status));
     }
     let parsed: PlaylistDetailResp = response
         .body_mut()
         .with_config()
         .limit(16 * 1024 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекса (плейлист)")?;
+        .map_err(|_| "Invalid Yandex response (playlist)")?;
     Ok(parsed
         .result
         .map(|r| {
@@ -527,17 +527,17 @@ pub fn fetch_tracks(
             .http_status_as_error(false)
             .build()
             .call()
-            .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+            .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
         let status = response.status().as_u16();
         if !(200..300).contains(&status) {
-            return Err(http_error("Загрузка треков Яндекс Музыки", status));
+            return Err(http_error("Yandex Music track loading", status));
         }
         let parsed: TracksBatch = response
             .body_mut()
             .with_config()
             .limit(4 * 1024 * 1024)
             .read_json()
-            .map_err(|_| "Некорректный ответ Яндекса (треки)")?;
+            .map_err(|_| "Invalid Yandex response (tracks)")?;
         out.extend(parsed.result.into_iter().map(YmTrackItem::from));
     }
     Ok(out)
@@ -580,17 +580,17 @@ pub fn fetch_likes_tracks(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Лайки Яндекс Музыки", status));
+        return Err(http_error("Yandex Music likes", status));
     }
     let parsed: LikesResponse = response
         .body_mut()
         .with_config()
         .limit(8 * 1024 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекса (лайки)")?;
+        .map_err(|_| "Invalid Yandex response (likes)")?;
     let short_tracks = parsed
         .result
         .and_then(|r| r.library)
@@ -641,7 +641,7 @@ pub fn fetch_wave_tracks(
     token: &str,
 ) -> Result<(Vec<YmTrackItem>, Option<String>), String> {
     let mut url = url::Url::parse(&format!("{API}/rotor/station/{station}/tracks"))
-        .map_err(|_| "Некорректный адрес станции Яндекс Музыки")?;
+        .map_err(|_| "Invalid Yandex Music station URL")?;
     {
         let mut q = url.query_pairs_mut();
         q.append_pair("settings2", "true");
@@ -659,17 +659,17 @@ pub fn fetch_wave_tracks(
         .http_status_as_error(false)
         .build()
         .call()
-        .map_err(|_| "Яндекс Музыка недоступна. Проверь интернет")?;
+        .map_err(|_| "Yandex Music is unavailable. Check your internet connection")?;
     let status = response.status().as_u16();
     if !(200..300).contains(&status) {
-        return Err(http_error("Моя волна Яндекс Музыки", status));
+        return Err(http_error("Yandex Music My Wave", status));
     }
     let parsed: WaveResp = response
         .body_mut()
         .with_config()
         .limit(2 * 1024 * 1024)
         .read_json()
-        .map_err(|_| "Некорректный ответ Яндекса (Моя волна)")?;
+        .map_err(|_| "Invalid Yandex response (My Wave)")?;
     let Some(res) = parsed.result else {
         return Ok((Vec::new(), None));
     };
@@ -730,9 +730,9 @@ fn current_iso_timestamp() -> String {
 
 fn http_error(context: &str, status: u16) -> String {
     match status {
-        401 | 403 => format!("{context}: требуется вход в аккаунт (нажми L)"),
-        404 => format!("{context}: ресурс не найден"),
-        429 => format!("{context}: слишком много запросов, попробуй позже"),
+        401 | 403 => format!("{context}: sign-in required (press L)"),
+        404 => format!("{context}: resource not found"),
+        429 => format!("{context}: too many requests, try again later"),
         code => format!("{context}: HTTP {code}"),
     }
 }

@@ -36,7 +36,7 @@ impl PlaylistState {
             Err(error) => (
                 Store::default(),
                 Some(format!(
-                    "Не удалось открыть сохранённые плейлисты · {}",
+                    "Failed to open saved playlists · {}",
                     crate::core::diagnostics::redact(&error.to_string())
                 )),
             ),
@@ -91,11 +91,11 @@ impl App {
         let state = &mut self.playlists;
         let input = state.input.path_on_submit();
         if input.is_empty() || input.len() > 8192 {
-            state.message = Some("Вставь ссылку Spotify или путь к файлу (до 8192 байт)".into());
+            state.message = Some("Paste a Spotify link or file path (up to 8192 bytes)".into());
             return;
         }
         let Some(path) = state.path.clone() else {
-            state.message = Some("Папка для сохранения плейлистов недоступна".into());
+            state.message = Some("Folder for saving playlists is unavailable".into());
             return;
         };
         let local = self.tracks_by_id.values().cloned().collect();
@@ -106,7 +106,7 @@ impl App {
                 state.message = None;
                 state.screen = Some(Screen::Progress);
             }
-            Err(_) => state.message = Some("Не удалось запустить импорт".into()),
+            Err(_) => state.message = Some("Failed to start import".into()),
         }
     }
 
@@ -147,7 +147,7 @@ impl App {
         let outcome = match job.result.try_recv() {
             Ok(outcome) => outcome,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) => Outcome::Failed("Импорт прервался".into()),
+            Err(TryRecvError::Disconnected) => Outcome::Failed("Import interrupted".into()),
         };
         state.job = None;
         state.cancelling = false;
@@ -160,11 +160,11 @@ impl App {
                 if state.screen.is_some() {
                     state.screen = Some(Screen::Details(state.selection));
                 }
-                self.set_status("Плейлист сохранён · F7 открыть");
+                self.set_status("Playlist saved · F7 to open");
             }
             Outcome::Cancelled => {
                 state.screen = state.screen.map(|_| Screen::Browse);
-                self.set_status("Импорт отменён");
+                self.set_status("Import cancelled");
             }
             Outcome::Failed(message) => {
                 state.screen = state.screen.map(|_| Screen::Input);
@@ -201,10 +201,10 @@ impl App {
         }
         if entries.is_empty() || (first.is_some() && start.is_none()) {
             self.playlists.message =
-                Some("Нет доступного аудио для выбранной записи. F5 играет найденные треки".into());
+                Some("No playable audio for the selected entry. F5 plays matched tracks".into());
             return;
         }
-        let message = format!("Плейлист · {}", playlist.name);
+        let message = format!("Playlist · {}", playlist.name);
         self.start_queue(entries, start.unwrap_or(0), true, None, false);
         self.playlists.screen = None;
         self.hitboxes.invalidate();

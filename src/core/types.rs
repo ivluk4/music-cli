@@ -338,12 +338,12 @@ impl SortField {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Artist => "Артист",
-            Self::Title => "Название",
-            Self::Album => "Альбом",
-            Self::DateAdded => "Дата",
-            Self::Duration => "Длит.",
-            Self::Quality => "Качество",
+            Self::Artist => "Artist",
+            Self::Title => "Title",
+            Self::Album => "Album",
+            Self::DateAdded => "Date",
+            Self::Duration => "Dur.",
+            Self::Quality => "Quality",
         }
     }
 }
@@ -446,9 +446,9 @@ impl CoverMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Disc => "диск",
-            Self::Spin3D => "3d ось",
-            Self::StaticGlow => "статика",
+            Self::Disc => "disc",
+            Self::Spin3D => "3d spin",
+            Self::StaticGlow => "static",
         }
     }
 }
@@ -507,9 +507,9 @@ impl VisualizerMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Bars => "Столбики",
-            Self::Perimeter => "Вокруг обложки",
-            Self::Off => "Выкл",
+            Self::Bars => "Bars",
+            Self::Perimeter => "Around cover",
+            Self::Off => "Off",
         }
     }
 }
@@ -539,10 +539,10 @@ impl PlayerView {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Split => "Плеер и список",
-            Self::CoverLyrics => "Обложка + караоке",
-            Self::SideLyrics => "Обложка | текст",
-            Self::CoverOnly => "Чистая обложка",
+            Self::Split => "Player & list",
+            Self::CoverLyrics => "Cover + karaoke",
+            Self::SideLyrics => "Cover | lyrics",
+            Self::CoverOnly => "Cover only",
         }
     }
 

@@ -11,7 +11,7 @@ use symphonia::core::meta::MetadataOptions;
 // yt-dlp can return Opus in WebM. Repackage the packets into Ogg so Lofty can
 // write Vorbis comments and artwork. The audio itself is never re-encoded.
 pub(super) fn webm_to_ogg(src: &Path, dst: &Path, cancelled: &impl Fn() -> bool) -> io::Result<()> {
-    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Некорректный WebM Opus");
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid WebM Opus");
     let source = MediaSourceStream::new(Box::new(File::open(src)?), Default::default());
     let mut format = symphonia::default::get_probe()
         .probe(

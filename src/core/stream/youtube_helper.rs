@@ -30,27 +30,27 @@ pub enum HelperError {
 impl HelperError {
     pub fn message(self) -> &'static str {
         match self {
-            Self::Missing => "yt-dlp не найден. Нажми I во вкладке YouTube, чтобы установить",
-            Self::Incompatible => "yt-dlp устарел или не запускается. Обнови помощник в настройках",
-            Self::Launch => "Не удалось запустить yt-dlp. Проверь установку",
-            Self::Timeout => "yt-dlp не ответил вовремя. Повтори попытку",
-            Self::Cancelled => "Операция YouTube отменена",
-            Self::Login => "YouTube запросил вход. Импортируй cookies YouTube Music в настройках",
+            Self::Missing => "yt-dlp not found. Press I in the YouTube tab to install",
+            Self::Incompatible => "yt-dlp is outdated or failed to launch. Update the helper in settings",
+            Self::Launch => "Failed to launch yt-dlp. Check your installation",
+            Self::Timeout => "yt-dlp did not respond in time. Try again",
+            Self::Cancelled => "YouTube operation cancelled",
+            Self::Login => "YouTube requested sign-in. Import YouTube Music cookies in settings",
             Self::CookiesExpired => COOKIE_EXPIRED,
-            Self::NoRuntime => "Установи совместимый Deno или Node и повтори запуск",
+            Self::NoRuntime => "Install a compatible Deno or Node runtime and try again",
             Self::MissingEjs => {
-                "Проверь yt-dlp-ejs. Обнови официальный yt-dlp или пакет yt-dlp[default]"
+                "Check yt-dlp-ejs. Update official yt-dlp or the yt-dlp[default] package"
             }
             Self::Challenge => {
-                "yt-dlp не решил JavaScript-задачу YouTube. Обнови yt-dlp и JS runtime"
+                "yt-dlp failed to solve YouTube's JavaScript challenge. Update yt-dlp and JS runtime"
             }
-            Self::Format => "YouTube не предоставил доступный аудиоформат",
+            Self::Format => "YouTube provided no available audio format",
             Self::Network => {
-                "Сетевой сбой при запросе YouTube. Проверь соединение и повтори попытку"
+                "Network error requesting YouTube. Check your connection and try again"
             }
-            Self::RateLimited => "YouTube ограничил частоту запросов. Попробуй позже",
-            Self::Destination => "Не удалось записать файл. Выбери доступную папку",
-            Self::Failed => "yt-dlp не получил доступ к аудио. Повтори попытку",
+            Self::RateLimited => "YouTube rate-limited requests. Try again later",
+            Self::Destination => "Failed to write file. Choose a writable folder",
+            Self::Failed => "yt-dlp could not access audio. Try again",
         }
     }
 }
@@ -397,7 +397,7 @@ pub fn run_yt_dlp_with_auth(
     if let Some(cookies) = cookies {
         cookies
             .close()
-            .map_err(|_| "Не удалось очистить временные cookies")?;
+            .map_err(|_| "Failed to clean up temporary cookies")?;
     }
     let output = result.map_err(HelperError::message)?;
     if output.status.success() {

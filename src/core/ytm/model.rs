@@ -48,12 +48,12 @@ impl BrowseTarget {
     pub fn from_input(input: &str) -> Result<Self, &'static str> {
         let input = input.trim();
         if input.is_empty() {
-            return Err("Введи название или ссылку YouTube");
+            return Err("Enter a YouTube title or link");
         }
         if !input.contains("://") && !input.starts_with("//") {
             return Ok(Self::Search(input.into()));
         }
-        let invalid = "Нужна прямая ссылка YouTube на видео, альбом или плейлист";
+        let invalid = "Enter a direct YouTube link to a video, album, or playlist";
         let url = Url::parse(input).map_err(|_| invalid)?;
         if !matches!(url.scheme(), "http" | "https")
             || !url.username().is_empty()
@@ -260,16 +260,16 @@ impl YtmShelfStatus {
     pub fn message(&self) -> Option<&str> {
         match self {
             Self::Idle | Self::Ready => None,
-            Self::Loading => Some("Загрузка каталога…"),
-            Self::Empty => Some("В этом разделе пока ничего нет"),
-            Self::AccessDenied => Some("Раздел недоступен в гостевом режиме или в твоём регионе"),
-            Self::Unauthorized => Some("YouTube требует вход (401). Войди снова"),
-            Self::Forbidden => Some("YouTube отклонил запрос каталога (403)"),
-            Self::RateLimited => Some("YouTube ограничил запросы каталога. Попробуй позже"),
-            Self::Network => Some("Сервис YouTube не ответил. Проверь соединение"),
+            Self::Loading => Some("Loading catalog…"),
+            Self::Empty => Some("Nothing in this section yet"),
+            Self::AccessDenied => Some("Section unavailable in guest mode or in your region"),
+            Self::Unauthorized => Some("YouTube requires sign-in (401). Sign in again"),
+            Self::Forbidden => Some("YouTube rejected the catalog request (403)"),
+            Self::RateLimited => Some("YouTube rate-limited catalog requests. Try again later"),
+            Self::Network => Some("YouTube service did not respond. Check your connection"),
             Self::CookiesExpired => Some(super::session::COOKIE_EXPIRED),
-            Self::Http(_) => Some("Сервис YouTube вернул ошибку. Повтори запрос"),
-            Self::ChangedSchema => Some("YouTube Music изменил структуру ответа"),
+            Self::Http(_) => Some("YouTube service returned an error. Try again"),
+            Self::ChangedSchema => Some("YouTube Music changed its response structure"),
             Self::Failed(message) => Some(message),
         }
     }

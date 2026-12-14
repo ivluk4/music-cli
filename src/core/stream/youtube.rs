@@ -121,7 +121,7 @@ pub fn spawn_stream_worker() -> (Sender<StreamRequest>, Receiver<StreamResult>) 
                         StreamResult::YtDownload {
                             generation,
                             job,
-                            result: Err("Не удалось запустить скачивание".into()),
+                            result: Err("Failed to start download".into()),
                         }
                     }
                     StreamRequest::YtProbeHelper => {
@@ -288,7 +288,7 @@ pub fn spawn_resolver(name: &str, responses: Sender<ResolveResponse>) -> Sender<
                 }
             }
         })
-        .expect("Не удалось запустить resolver YouTube");
+        .expect("Failed to start YouTube resolver");
     tx
 }
 
@@ -300,7 +300,7 @@ fn yt_resolve(
     fetch_player: impl Fn() -> Option<Value>,
 ) -> Result<ResolvedSource, String> {
     if !valid_video_id(&item.id) {
-        return Err("Некорректный идентификатор видео YouTube".into());
+        return Err("Invalid YouTube video ID".into());
     }
     let deadline = Instant::now() + Duration::from_secs(30);
     let try_direct = || {
@@ -353,7 +353,7 @@ fn yt_resolve(
         Ok(helper) => helper.with_runtime(deadline, &cancelled),
         Err(HelperError::Missing | HelperError::Incompatible) if force_refresh => {
             return try_direct()
-                .ok_or_else(|| "Не удалось обновить ссылку на аудио YouTube".into());
+                .ok_or_else(|| "Failed to refresh YouTube audio URL".into());
         }
         Err(error) => return Err(error.message().into()),
     };
@@ -374,11 +374,11 @@ fn yt_resolve(
     let out = run_yt_dlp_with_auth(&helper, &args, session, deadline, &cancelled)?;
 
     let Ok(v) = serde_json::from_slice::<Value>(&out.stdout) else {
-        return Err("Некорректный JSON от yt-dlp".into());
+        return Err("Invalid JSON from yt-dlp".into());
     };
 
     let Some(stream_url) = v.get("url").and_then(|s| s.as_str()) else {
-        return Err("YouTube не вернул прямую аудиоссылку".into());
+        return Err("YouTube did not return a direct audio URL".into());
     };
 
     if !url::Url::parse(stream_url)
@@ -454,7 +454,7 @@ fn yt_download(
     cancelled: &impl Fn() -> bool,
 ) -> Result<DownloadedFile, String> {
     if !valid_video_id(&item.id) {
-        return Err("Некорректный ID YouTube".into());
+        return Err("Invalid YouTube ID".into());
     }
     if cancelled() {
         return Err(HelperError::Cancelled.message().into());
@@ -537,7 +537,7 @@ fn download_with_helper(
 
     let output = run_yt_dlp_with_auth(helper, &args, session, deadline, cancelled)?;
     let info: download_tags::DownloadInfo = serde_json::from_slice(&output.stdout)
-        .map_err(|_| "yt-dlp не вернул метаданные скачанного файла")?;
+        .map_err(|_| "yt-dlp did not return downloaded file metadata")?;
     if !regular_file(&info.filepath) {
         return Err(destination_error().into());
     }
@@ -561,7 +561,7 @@ fn download_with_helper(
             if error.kind() == std::io::ErrorKind::Interrupted {
                 HelperError::Cancelled.message()
             } else {
-                "Не удалось преобразовать контейнер WebM Opus"
+                "Failed to remux WebM Opus container"
             }
         })?;
         temporary = opus;
@@ -590,7 +590,7 @@ fn download_with_helper(
 fn install_yt_dlp_helper() -> StreamResult {
     if cfg!(target_os = "android") {
         return StreamResult::YtHelperFailed(
-            "Установи или обнови yt-dlp в Termux: python -m pip install -U 'yt-dlp[default]'"
+            "Install or update yt-dlp in Termux: python -m pip install -U 'yt-dlp[default]'"
                 .into(),
         );
     }

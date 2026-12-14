@@ -28,8 +28,8 @@ impl ApiError {
             Self::CookiesExpired => YtmShelfStatus::CookiesExpired,
             Self::Network => YtmShelfStatus::Network,
             Self::Invalid => YtmShelfStatus::ChangedSchema,
-            Self::Uncertain => YtmShelfStatus::Failed("Сервис YouTube не ответил".into()),
-            Self::Cancelled => YtmShelfStatus::Failed("Сессия завершена".into()),
+            Self::Uncertain => YtmShelfStatus::Failed("YouTube service did not respond".into()),
+            Self::Cancelled => YtmShelfStatus::Failed("Session ended".into()),
         }
     }
 }
@@ -220,15 +220,15 @@ impl<'a> DataApi<'a> {
         let (endpoint, title) = match target {
             BrowseTarget::Library => {
                 query.push(("mine", "true"));
-                ("playlists", "Плейлисты YouTube · Data API")
+                ("playlists", "YouTube Playlists · Data API")
             }
             BrowseTarget::Likes => {
                 query.push(("myRating", "like"));
-                ("videos", "Лайки YouTube · Data API")
+                ("videos", "YouTube Likes · Data API")
             }
             BrowseTarget::DataPlaylist(id) => {
                 query.push(("playlistId", id));
-                ("playlistItems", "Плейлист YouTube · Data API")
+                ("playlistItems", "YouTube Playlist · Data API")
             }
             _ => return Err(ApiError::Invalid),
         };

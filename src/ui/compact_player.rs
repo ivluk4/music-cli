@@ -75,7 +75,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         );
     }
     let label = app.current_track().map_or_else(
-        || "Нет активного трека".to_owned(),
+        || "No active track".to_owned(),
         |track| format!("{} · {}", track.title, track.artist),
     );
     frame.render_widget(
@@ -97,7 +97,7 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
             &format!(" ♪ {:>3}%", (app.config.volume * 100.0).round()),
             HitAction::Volume,
         ),
-        (cols[6], " Плеер ↗ ", HitAction::PlayerView),
+        (cols[6], " Player ↗ ", HitAction::PlayerView),
     ] {
         frame.render_widget(Paragraph::new(label).style(muted), rect);
         app.hitboxes.add(rect, action);

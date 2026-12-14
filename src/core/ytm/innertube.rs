@@ -80,9 +80,9 @@ impl<'a> MusicApi<'a> {
             BrowseTarget::Search(query) => ("search", json!({"query": query})),
             BrowseTarget::Video(id) => {
                 return Ok(YtmPage {
-                    title: "Прямая ссылка".into(),
+                    title: "Direct link".into(),
                     shelves: vec![super::model::YtmShelf {
-                        title: "Видео".into(),
+                        title: "Video".into(),
                         items: vec![super::model::track(
                             id,
                             format!("YouTube · {id}"),
@@ -133,9 +133,9 @@ impl<'a> MusicApi<'a> {
             .map_err(ApiError::status)?;
         let mut page = super::parse::page(endpoint, &root)?;
         if *target == BrowseTarget::Library {
-            page.title = "Плейлисты YouTube Music".into();
+            page.title = "YouTube Music Playlists".into();
         } else if *target == BrowseTarget::Likes {
-            page.title = "Понравившаяся музыка YouTube Music".into();
+            page.title = "YouTube Music Liked Music".into();
         }
         Ok(page)
     }

@@ -42,7 +42,7 @@ impl YmSecretStore {
                     if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 =>
                 {
                     return Err(io::Error::other(
-                        "Небезопасные права файла сессии Яндекс Музыки",
+                        "Insecure Yandex Music session file permissions",
                     ));
                 }
                 Ok(_) => {}
@@ -59,12 +59,12 @@ impl YmSecretStore {
         let bytes = dpapi(&bytes, false)?;
         serde_json::from_slice(&bytes)
             .map(Some)
-            .map_err(|_| io::Error::other("Повреждён файл сессии Яндекс Музыки"))
+            .map_err(|_| io::Error::other("Corrupted Yandex Music session file"))
     }
 
     pub fn save(&self, session: &StoredYmSession) -> io::Result<()> {
         let bytes = serde_json::to_vec(session)
-            .map_err(|_| io::Error::other("Сохранение сессии Яндекс Музыки"))?;
+            .map_err(|_| io::Error::other("Saving Yandex Music session"))?;
         #[cfg(windows)]
         return crate::config::atomic_write(&self.0, &dpapi(&bytes, true)?);
         #[cfg(not(windows))]

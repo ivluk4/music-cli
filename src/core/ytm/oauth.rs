@@ -73,7 +73,7 @@ impl TokenReply {
             access_token: self
                 .access_token
                 .filter(|s| !s.is_empty())
-                .ok_or("Google не выдал токен YouTube")?,
+                .ok_or("Google did not issue a YouTube token")?,
             refresh_token: self
                 .refresh_token
                 .or_else(|| old.and_then(|t| t.refresh_token.clone())),
@@ -84,7 +84,7 @@ impl TokenReply {
             expires_at: unix_time().saturating_add(self.expires_in.unwrap_or(3600)),
         };
         if !tokens.readable() {
-            return Err("Google не выдал разрешение YouTube");
+            return Err("Google did not grant YouTube permission");
         }
         Ok(tokens)
     }
@@ -115,9 +115,9 @@ impl<'a> OAuth<'a> {
     ) -> Result<T, &'static str> {
         let mut response = self
             .request(endpoint, values)
-            .map_err(|_| "Сервис входа Google недоступен")?;
+            .map_err(|_| "Google sign-in service is unavailable")?;
         Self::read_reply(&mut response)
-            .map_err(|_| "Некорректный ответ Google. Проверь настройки OAuth-клиента")
+            .map_err(|_| "Invalid Google response. Check OAuth client settings")
     }
 
     fn request(
@@ -154,7 +154,7 @@ impl<'a> OAuth<'a> {
         show_code: impl FnOnce(UserCode),
     ) -> Result<Tokens, &'static str> {
         if cancel.load(Ordering::Acquire) {
-            return Err("Вход отменён");
+            return Err("Sign-in cancelled");
         }
         let client_id = credentials.client_id.as_str();
         let client_secret = credentials.client_secret.as_str();
@@ -174,7 +174,7 @@ impl<'a> OAuth<'a> {
                         Some("www.google.com" | "google.com" | "accounts.google.com")
                     )
             })
-            .ok_or("Google вернул неизвестный адрес входа")?;
+            .ok_or("Google returned an unknown sign-in URL")?;
         url.set_query(None);
         url.set_fragment(None);
         if code.user_code.is_empty()
@@ -184,7 +184,7 @@ impl<'a> OAuth<'a> {
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || c == b'-')
         {
-            return Err("Google вернул некорректный код входа");
+            return Err("Google returned an invalid sign-in code");
         }
         show_code(UserCode {
             verification_url: url.into(),
@@ -196,11 +196,11 @@ impl<'a> OAuth<'a> {
             let next = Instant::now() + interval.min(Duration::from_secs(3600));
             loop {
                 if cancel.load(Ordering::Acquire) {
-                    return Err("Вход отменён");
+                    return Err("Sign-in cancelled");
                 }
                 let now = Instant::now();
                 if now >= deadline {
-                    return Err("Срок действия кода истёк");
+                    return Err("Code expired");
                 }
                 if now >= next {
                     break;
@@ -217,14 +217,14 @@ impl<'a> OAuth<'a> {
                 ],
             )?;
             if cancel.load(Ordering::Acquire) {
-                return Err("Вход отменён");
+                return Err("Sign-in cancelled");
             }
             match reply.error.as_deref() {
                 Some("authorization_pending") => {}
                 Some("slow_down") => interval = interval.saturating_add(Duration::from_secs(5)),
-                Some("access_denied") => return Err("В доступе к аккаунту отказано"),
-                Some("expired_token") => return Err("Срок действия кода истёк"),
-                Some(_) => return Err("Google отклонил вход. Проверь OAuth-клиент"),
+                Some("access_denied") => return Err("Account access denied"),
+                Some("expired_token") => return Err("Code expired"),
+                Some(_) => return Err("Google rejected sign-in. Check OAuth client"),
                 None => return reply.tokens(None),
             }
         }
@@ -345,10 +345,10 @@ mod tests {
     #[test]
     fn device_flow_distinguishes_denial_expiry_and_cancellation() {
         for (error, expires, cancelled, expected) in [
-            ("access_denied", 10, false, "В доступе к аккаунту отказано"),
-            ("expired_token", 10, false, "Срок действия кода истёк"),
-            ("", 0, false, "Срок действия кода истёк"),
-            ("", 10, true, "Вход отменён"),
+            ("access_denied", 10, false, "Account access denied"),
+            ("expired_token", 10, false, "Code expired"),
+            ("", 0, false, "Code expired"),
+            ("", 10, true, "Sign-in cancelled"),
         ] {
             let count = if expires == 0 || cancelled { 1 } else { 2 };
             let (base, worker) = server(count, move |index, _| {

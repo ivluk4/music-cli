@@ -751,7 +751,7 @@ mod tests {
         let moves = [
             (KeyCode::Tab, PlayerView::CoverLyrics),
             (KeyCode::Char('f'), PlayerView::SideLyrics),
-            (KeyCode::Char('А'), PlayerView::CoverOnly),
+            (KeyCode::Char('\u{0410}'), PlayerView::CoverOnly),
             (KeyCode::Char('F'), PlayerView::Split),
         ];
         for (code, expected) in moves {
@@ -774,7 +774,7 @@ mod tests {
         let (mut app, _commands, _events) = App::for_test(config);
         press(&mut app, KeyCode::Char('E'));
         assert_eq!(app.config.visualizer_mode, VisualizerMode::Bars);
-        press(&mut app, KeyCode::Char('У'));
+        press(&mut app, KeyCode::Char('\u{0423}'));
         assert_eq!(app.config.visualizer_mode, VisualizerMode::Off);
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal
@@ -791,7 +791,7 @@ mod tests {
         ] {
             app.view_mode = view;
             let config = app.config.clone();
-            for unused in ['l', 'L', 'д', 'Д'] {
+            for unused in ['l', 'L', '\u{0434}', '\u{0414}'] {
                 press(&mut app, KeyCode::Char(unused));
                 assert_eq!(app.view_mode, view);
                 assert_eq!(app.config, config);
@@ -871,11 +871,11 @@ mod local_tests {
     #[test]
     fn folders_support_six_levels_parent_actions_breadcrumbs_and_recursive_play() {
         let fixture = TestLibrary::new();
-        let music = fixture.0.join("Музыка");
-        let deep = "Музыка/01 длинное имя/02 очень длинное имя/03 уровень/04 уровень/05 уровень/06 уровень";
+        let music = fixture.0.join("Music");
+        let deep = "Music/01 long name/02 very long name/03 level/04 level/05 level/06 level";
         let last = fixture.track(&format!("{deep}/last.mp3"));
-        let top = fixture.track("Музыка/z.mp3");
-        let pending = fixture.track("Музыка/00 появляется перед выбранной папкой/other.mp3");
+        let top = fixture.track("Music/z.mp3");
+        let pending = fixture.track("Music/00 appears before selected folder/other.mp3");
         let mut config = AppConfig::default();
         config.shuffle = true;
         config.sort_field = SortField::Title;
@@ -903,8 +903,8 @@ mod local_tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect();
-        assert!(screen.contains("F1 все треки"));
-        assert!(screen.contains("F4 плейлисты"));
+        assert!(screen.contains("F1 all tracks"));
+        assert!(screen.contains("F4 playlists"));
         click(&mut app, HitAction::LocalTab(LocalView::Folders), 0);
         assert_eq!(app.visible_ids, [top.id]);
         let first = app.local_rows[app.selected_idx].key.clone();
@@ -974,8 +974,8 @@ mod local_tests {
     #[test]
     fn local_search_is_per_view_and_cyrillic_commands_preserve_raw_input() {
         let fixture = TestLibrary::new();
-        let mut track = fixture.track("Артист - Весна.mp3");
-        track.album = "Сборник".into();
+        let mut track = fixture.track("Artist - Spring.mp3");
+        track.album = "Compilation".into();
         let (mut app, _, _) = App::for_test(AppConfig::default());
         app.roots = vec![fixture.0.clone()];
         batch(
@@ -985,15 +985,15 @@ mod local_tests {
                 ..ScanBatch::default()
             },
         );
-        press(&mut app, KeyCode::Char('ю'));
-        handle_event(&mut app, Event::Paste("Весна".into()));
+        press(&mut app, KeyCode::Char('\u{044E}'));
+        handle_event(&mut app, Event::Paste("Spring".into()));
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.visible_ids, [track.id]);
-        assert_eq!(app.search_field().as_str(), "Весна");
+        assert_eq!(app.search_field().as_str(), "Spring");
 
         press(&mut app, KeyCode::F(2));
         press(&mut app, KeyCode::Char('.'));
-        handle_event(&mut app, Event::Paste("Сборник".into()));
+        handle_event(&mut app, Event::Paste("Compilation".into()));
         press(&mut app, KeyCode::Enter);
         assert!(matches!(
             app.local.location(),
@@ -1002,21 +1002,21 @@ mod local_tests {
         assert_eq!(app.visible_ids, [track.id]);
         assert!(app.search_field().as_str().is_empty());
         press(&mut app, KeyCode::F(1));
-        assert_eq!(app.search_field().as_str(), "Весна");
+        assert_eq!(app.search_field().as_str(), "Spring");
         press(&mut app, KeyCode::F(2));
-        assert_eq!(app.search_field().as_str(), "Сборник");
+        assert_eq!(app.search_field().as_str(), "Compilation");
     }
 
     #[test]
     fn artist_view_opens_only_matching_album_tracks_and_keeps_loose_tracks() {
         let fixture = TestLibrary::new();
         let mut a = fixture.track("album/a.mp3");
-        a.album = "Сборник".into();
-        a.artist = "Анна".into();
-        a.album_artist = Some("Разные артисты".into());
+        a.album = "Compilation".into();
+        a.artist = "Anna".into();
+        a.album_artist = Some("Various Artists".into());
         let mut b = fixture.track("album/b.mp3");
         b.album.clone_from(&a.album);
-        b.artist = "Борис".into();
+        b.artist = "Boris".into();
         b.album_artist.clone_from(&a.album_artist);
         let mut loose = fixture.track("solo.mp3");
         loose.artist.clone_from(&a.artist);
@@ -1043,7 +1043,7 @@ mod local_tests {
             .unwrap();
         click(&mut app, HitAction::LocalBreadcrumb(0), 0);
         press(&mut app, KeyCode::End);
-        assert_eq!(app.local_rows[app.selected_idx].label, "Разные артисты");
+        assert_eq!(app.local_rows[app.selected_idx].label, "Various Artists");
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.visible_ids, [a.id, b.id]);
@@ -1052,10 +1052,10 @@ mod local_tests {
     #[test]
     fn imported_playlist_is_read_only_and_editing_hotkeys_have_no_effect() {
         let fixture = TestLibrary::new();
-        let one = fixture.file("music/один.mp3", b"");
-        let two = fixture.file("music/два.mp3", b"");
+        let one = fixture.file("music/one.mp3", b"");
+        let two = fixture.file("music/two.mp3", b"");
         let imported = fixture.file("music/list.m3u8",
-            "\u{feff}#EXTM3U\r\n#EXTINF:-1,Один\r\nодин.mp3\r\nнет.mp3\r\nhttps://host.invalid/song.mp3\r\nвложенный.m3u\r\n#EXTINF:-1,Повтор\r\nодин.mp3\r\nдва.mp3\r\n".as_bytes());
+            "\u{feff}#EXTM3U\r\n#EXTINF:-1,One\r\none.mp3\r\nmissing.mp3\r\nhttps://host.invalid/song.mp3\r\nnested.m3u\r\n#EXTINF:-1,Repeat\r\none.mp3\r\ntwo.mp3\r\n".as_bytes());
         let original = fs::read(&imported).unwrap();
         let json = fixture.0.join("playlists.json");
         let (mut app, audio, events) = App::for_test(AppConfig::default());
@@ -1073,7 +1073,7 @@ mod local_tests {
             app.local.location(),
             Some(LocalLocation::Imported(_))
         ));
-        assert_eq!(app.local_rows[1].label, "Один");
+        assert_eq!(app.local_rows[1].label, "One");
         assert_eq!(app.local_rows[2].status, Some(EntryStatus::Missing));
         assert_eq!(app.local_rows[3].status, Some(EntryStatus::Unsupported));
         assert_eq!(app.local_rows[4].status, Some(EntryStatus::Unsupported));
@@ -1093,8 +1093,8 @@ mod local_tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect::<String>();
-        assert!(screen.contains("Нет файла"));
-        assert!(screen.contains("Не поддерживается"));
+        assert!(screen.contains("Missing file"));
+        assert!(screen.contains("Unsupported"));
         click(&mut app, HitAction::TrackList, 1);
         assert_eq!(app.queue.position(), Some(0));
         let AudioCommand::Open {
