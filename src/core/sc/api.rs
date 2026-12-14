@@ -257,14 +257,27 @@ impl ScApi {
     }
 
     pub fn discover_tracks(&mut self) -> Result<Vec<ScTrackItem>, String> {
+        const MAX_PER_PLAYLIST: usize = 3;
+        const MAX_PER_AUTHOR: usize = 2;
+
         fn push_unique(
             out: &mut Vec<ScTrackItem>,
             seen: &mut HashSet<String>,
+            author_counts: &mut HashMap<String, usize>,
             track: ScTrackItem,
-        ) {
-            if out.len() < LIST_LIMIT && seen.insert(track.id.clone()) {
-                out.push(track);
+        ) -> bool {
+            if out.len() >= LIST_LIMIT || seen.contains(&track.id) {
+                return false;
             }
+            let author_key = track.artist.trim().to_ascii_lowercase();
+            let count = author_counts.get(&author_key).copied().unwrap_or(0);
+            if count >= MAX_PER_AUTHOR {
+                return false;
+            }
+            seen.insert(track.id.clone());
+            *author_counts.entry(author_key).or_insert(0) += 1;
+            out.push(track);
+            true
         }
 
         fn is_trending_selection(selection: &Value) -> bool {
@@ -280,45 +293,61 @@ impl ScApi {
 
         let mut out = Vec::new();
         let mut seen = HashSet::new();
+        let mut author_counts = HashMap::new();
+        let mut rng = rand::rng();
 
         if let Ok(value) =
             self.get_json("/mixed-selections", &[("limit", "20")], self.token.is_some())
         {
             let mut selections: Vec<&Value> = collection(&value).iter().collect();
-            // Prioritize trending / new & hot / chart selections over older generic ones.
+            // Shuffle first so each refresh varies, then keep trending/new selections ahead.
+            selections.shuffle(&mut rng);
             selections.sort_by_key(|s| usize::from(!is_trending_selection(s)));
 
             for selection in selections {
-                let items = selection
+                let mut items: Vec<&Value> = selection
                     .get("items")
                     .map(collection)
-                    .unwrap_or_default();
+                    .unwrap_or_default()
+                    .iter()
+                    .collect();
+                items.shuffle(&mut rng);
                 for item in items {
                     if out.len() >= LIST_LIMIT {
                         break;
                     }
                     if let Some(track) = parse_track(item) {
-                        push_unique(&mut out, &mut seen, track);
-                    } else if let Ok(tracks) = self.extract_playlist_tracks(item)
-                        && !tracks.is_empty()
-                    {
-                        for track in tracks {
-                            push_unique(&mut out, &mut seen, track);
-                        }
-                    } else if let Some(kind) = item.get("kind").and_then(Value::as_str)
-                        && let Some(id) = json_id(item.get("urn").or_else(|| item.get("id")))
-                    {
-                        let path = match kind {
-                            "system-playlist" => Some(format!("/system-playlists/{id}")),
-                            "playlist" => Some(format!("/playlists/{id}")),
-                            _ => None,
-                        };
-                        if let Some(path) = path
-                            && let Ok(pl) = self.get_json(&path, &[], self.token.is_some())
-                            && let Ok(tracks) = self.extract_playlist_tracks(&pl)
+                        push_unique(&mut out, &mut seen, &mut author_counts, track);
+                    } else {
+                        let mut tracks = self
+                            .extract_playlist_tracks(item)
+                            .ok()
+                            .filter(|t| !t.is_empty())
+                            .unwrap_or_default();
+                        if tracks.is_empty()
+                            && let Some(kind) = item.get("kind").and_then(Value::as_str)
+                            && let Some(id) = json_id(item.get("urn").or_else(|| item.get("id")))
                         {
-                            for track in tracks {
-                                push_unique(&mut out, &mut seen, track);
+                            let path = match kind {
+                                "system-playlist" => Some(format!("/system-playlists/{id}")),
+                                "playlist" => Some(format!("/playlists/{id}")),
+                                _ => None,
+                            };
+                            if let Some(path) = path
+                                && let Ok(pl) = self.get_json(&path, &[], self.token.is_some())
+                                && let Ok(fetched) = self.extract_playlist_tracks(&pl)
+                            {
+                                tracks = fetched;
+                            }
+                        }
+                        tracks.shuffle(&mut rng);
+                        let mut added = 0;
+                        for track in tracks {
+                            if push_unique(&mut out, &mut seen, &mut author_counts, track) {
+                                added += 1;
+                                if added >= MAX_PER_PLAYLIST {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -328,7 +357,7 @@ impl ScApi {
                 }
             }
             if !out.is_empty() {
-                out.shuffle(&mut rand::rng());
+                out.shuffle(&mut rng);
                 return Ok(out);
             }
         }
@@ -346,10 +375,11 @@ impl ScApi {
                         .and_then(parse_track)
                         .or_else(|| parse_track(entry))
                     {
-                        push_unique(&mut out, &mut seen, track);
+                        push_unique(&mut out, &mut seen, &mut author_counts, track);
                     }
                 }
                 if !out.is_empty() {
+                    out.shuffle(&mut rng);
                     return Ok(out);
                 }
             }
@@ -379,9 +409,9 @@ impl ScApi {
             .collect();
         ranked.sort_by(|a, b| b.0.cmp(&a.0));
         for (_, track) in ranked {
-            push_unique(&mut out, &mut seen, track);
+            push_unique(&mut out, &mut seen, &mut author_counts, track);
         }
-        out.shuffle(&mut rand::rng());
+        out.shuffle(&mut rng);
         Ok(out)
     }
 
