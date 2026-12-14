@@ -491,9 +491,9 @@ mod tests {
             assert_eq!(
                 split_tabs,
                 [
-                    Rect::new(0, 0, 7, 1),
-                    Rect::new(10, 0, 9, 1),
-                    Rect::new(22, 0, 12, 1)
+                    Rect::new(2, 0, 7, 1),
+                    Rect::new(12, 0, 9, 1),
+                    Rect::new(24, 0, 12, 1)
                 ]
             );
             click(&mut app, HitAction::Tab(SourceTab::SoundCloud));
@@ -524,7 +524,7 @@ mod tests {
             app.ytm.current.cards = vec![0];
             let screen = draw(&mut terminal, &mut app);
             assert_eq!(tabs(&app), split_tabs);
-            let header = terminal.backend().buffer().cell((10, 0)).unwrap();
+            let header = terminal.backend().buffer().cell((12, 0)).unwrap();
             assert!(
                 header
                     .modifier

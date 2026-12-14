@@ -8,30 +8,30 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScSection {
     #[default]
-    Search,
+    Discover,
     Likes,
     Playlists,
-    Discover,
+    Search,
 }
 
 impl ScSection {
-    pub const ALL: [Self; 4] = [Self::Search, Self::Likes, Self::Playlists, Self::Discover];
+    pub const ALL: [Self; 4] = [Self::Discover, Self::Likes, Self::Playlists, Self::Search];
 
     pub fn index(self) -> usize {
         match self {
-            Self::Search => 0,
+            Self::Discover => 0,
             Self::Likes => 1,
             Self::Playlists => 2,
-            Self::Discover => 3,
+            Self::Search => 3,
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Search => "Search",
+            Self::Discover => "Discover",
             Self::Likes => "Likes",
             Self::Playlists => "Collections",
-            Self::Discover => "Discover",
+            Self::Search => "Search",
         }
     }
 }

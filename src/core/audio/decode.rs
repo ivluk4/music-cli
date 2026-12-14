@@ -204,19 +204,19 @@ impl TrackDecoder {
             .unwrap_or(2);
         let bit_depth = params.bits_per_sample.map(|b| b as u8);
 
+        let decoded_ms = track
+            .num_frames
+            .map(|n| (n as u128 * 1000 / src_rate as u128) as u64);
         let duration_ms = if is_live {
             None
         } else if matches!(playable.source, TrackSource::HttpVod { .. }) {
-            playable.duration_ms.or_else(|| {
-                track
-                    .num_frames
-                    .map(|n| (n as u128 * 1000 / src_rate as u128) as u64)
-            })
+            playable.duration_ms.or(decoded_ms)
         } else {
-            track
-                .num_frames
-                .map(|n| (n as u128 * 1000 / src_rate as u128) as u64)
-                .or(playable.duration_ms)
+            match (decoded_ms, playable.duration_ms) {
+                (Some(dec), Some(exp)) if dec < exp / 2 => Some(exp),
+                (Some(dec), _) => Some(dec),
+                (None, exp) => exp,
+            }
         };
 
         let registry = build_codec_registry();

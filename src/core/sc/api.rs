@@ -1,7 +1,8 @@
 use super::model::{ScPlaylist, ScTrackItem, ScUser};
+use rand::seq::SliceRandom;
 use regex::Regex;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -256,27 +257,132 @@ impl ScApi {
     }
 
     pub fn discover_tracks(&mut self) -> Result<Vec<ScTrackItem>, String> {
-        let limit = LIST_LIMIT.to_string();
-        for kind in ["top", "trending"] {
-            let value = self.get_json(
-                "/charts",
-                &[
-                    ("kind", kind),
-                    ("genre", "soundcloud:genres:all-music"),
-                    ("limit", &limit),
-                    ("linked_partitioning", "1"),
-                ],
-                false,
-            )?;
-            let tracks: Vec<ScTrackItem> = collection(&value)
-                .iter()
-                .filter_map(|entry| entry.get("track").and_then(parse_track).or_else(|| parse_track(entry)))
-                .collect();
-            if !tracks.is_empty() {
-                return Ok(tracks);
+        fn push_unique(
+            out: &mut Vec<ScTrackItem>,
+            seen: &mut HashSet<String>,
+            track: ScTrackItem,
+        ) {
+            if out.len() < LIST_LIMIT && seen.insert(track.id.clone()) {
+                out.push(track);
             }
         }
-        Ok(Vec::new())
+
+        fn is_trending_selection(selection: &Value) -> bool {
+            let title = selection
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            ["trending", "new", "hot", "chart", "top", "discover", "fresh"]
+                .iter()
+                .any(|kw| title.contains(kw))
+        }
+
+        let mut out = Vec::new();
+        let mut seen = HashSet::new();
+
+        if let Ok(value) =
+            self.get_json("/mixed-selections", &[("limit", "20")], self.token.is_some())
+        {
+            let mut selections: Vec<&Value> = collection(&value).iter().collect();
+            // Prioritize trending / new & hot / chart selections over older generic ones.
+            selections.sort_by_key(|s| usize::from(!is_trending_selection(s)));
+
+            for selection in selections {
+                let items = selection
+                    .get("items")
+                    .map(collection)
+                    .unwrap_or_default();
+                for item in items {
+                    if out.len() >= LIST_LIMIT {
+                        break;
+                    }
+                    if let Some(track) = parse_track(item) {
+                        push_unique(&mut out, &mut seen, track);
+                    } else if let Ok(tracks) = self.extract_playlist_tracks(item)
+                        && !tracks.is_empty()
+                    {
+                        for track in tracks {
+                            push_unique(&mut out, &mut seen, track);
+                        }
+                    } else if let Some(kind) = item.get("kind").and_then(Value::as_str)
+                        && let Some(id) = json_id(item.get("urn").or_else(|| item.get("id")))
+                    {
+                        let path = match kind {
+                            "system-playlist" => Some(format!("/system-playlists/{id}")),
+                            "playlist" => Some(format!("/playlists/{id}")),
+                            _ => None,
+                        };
+                        if let Some(path) = path
+                            && let Ok(pl) = self.get_json(&path, &[], self.token.is_some())
+                            && let Ok(tracks) = self.extract_playlist_tracks(&pl)
+                        {
+                            for track in tracks {
+                                push_unique(&mut out, &mut seen, track);
+                            }
+                        }
+                    }
+                }
+                if out.len() >= LIST_LIMIT {
+                    break;
+                }
+            }
+            if !out.is_empty() {
+                out.shuffle(&mut rand::rng());
+                return Ok(out);
+            }
+        }
+
+        if self.token.is_some() {
+            let limit = LIST_LIMIT.to_string();
+            if let Ok(value) = self.get_json(
+                "/stream",
+                &[("limit", &limit), ("linked_partitioning", "1")],
+                true,
+            ) {
+                for entry in collection(&value) {
+                    if let Some(track) = entry
+                        .get("track")
+                        .and_then(parse_track)
+                        .or_else(|| parse_track(entry))
+                    {
+                        push_unique(&mut out, &mut seen, track);
+                    }
+                }
+                if !out.is_empty() {
+                    return Ok(out);
+                }
+            }
+        }
+
+        // Recent popular tracks fallback (last_month sorted by playback_count).
+        let limit = LIST_LIMIT.to_string();
+        let value = self.get_json(
+            "/search/tracks",
+            &[
+                ("q", "music"),
+                ("filter.created_at", "last_month"),
+                ("limit", &limit),
+                ("linked_partitioning", "1"),
+            ],
+            false,
+        )?;
+        let mut ranked: Vec<(u64, ScTrackItem)> = collection(&value)
+            .iter()
+            .filter_map(|entry| {
+                let plays = entry
+                    .get("playback_count")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                parse_track(entry).map(|track| (plays, track))
+            })
+            .collect();
+        ranked.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, track) in ranked {
+            push_unique(&mut out, &mut seen, track);
+        }
+        out.shuffle(&mut rand::rng());
+        Ok(out)
     }
 
     pub fn likes(&mut self) -> Result<Vec<ScTrackItem>, String> {
@@ -393,7 +499,23 @@ impl ScApi {
         } else {
             track_id.as_str()
         };
-        let track = self.get_json(&format!("/tracks/{track_id}"), &[], self.token.is_some())?;
+        let path = format!("/tracks/{track_id}");
+        let track = match self.get_json(&path, &[], self.token.is_some()) {
+            Ok(track) => track,
+            Err(first_err) => {
+                if self.token.is_some()
+                    && let Ok(track) = self.get_json(&path, &[], false)
+                {
+                    track
+                } else if let Some(url) = item.permalink_url.as_deref()
+                    && let Ok(track) = self.get_json("/resolve", &[("url", url)], false)
+                {
+                    track
+                } else {
+                    return Err(first_err);
+                }
+            }
+        };
         let track_auth = track
             .get("track_authorization")
             .and_then(Value::as_str)
@@ -476,7 +598,7 @@ impl ScApi {
             .map_err(|_| "Failed to create SoundCloud cache directory")?;
         let final_path =
             self.cache_dir
-                .join(format!("sc-{}.{}", sanitize_id(&item.id), candidate.ext));
+                .join(format!("sc-v2-{}.{}", sanitize_id(&item.id), candidate.ext));
         if final_path.is_file() && fs::metadata(&final_path).is_ok_and(|meta| meta.len() > 1024) {
             return Ok(final_path);
         }
@@ -488,7 +610,7 @@ impl ScApi {
             return Err("SoundCloud HLS playlist contains no segments".into());
         }
 
-        let tmp_path = final_path.with_extension("part");
+        let tmp_path = final_path.with_extension(format!("part.{}", candidate.ext));
         let mut file =
             fs::File::create(&tmp_path).map_err(|_| "Failed to write SoundCloud cache file")?;
         for seg_url in segments {
@@ -504,8 +626,35 @@ impl ScApi {
         }
         let _ = file.flush();
         drop(file);
-        if fs::rename(&tmp_path, &final_path).is_err() {
-            let _ = fs::remove_file(&tmp_path);
+
+        // Concatenated fMP4/Ogg HLS segments often carry only the first segment's
+        // duration/EOS header; remux with ffmpeg when available so full length & seek work.
+        let ready_path = if candidate.ext != "mp3" {
+            let remux_path = final_path.with_extension(format!("remux.{}", candidate.ext));
+            let remux_ok = std::process::Command::new("ffmpeg")
+                .args(["-y", "-loglevel", "error", "-i"])
+                .arg(&tmp_path)
+                .args(["-c", "copy"])
+                .arg(&remux_path)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+                && fs::metadata(&remux_path).is_ok_and(|m| m.len() > 1024);
+            if remux_ok {
+                let _ = fs::remove_file(&tmp_path);
+                remux_path
+            } else {
+                let _ = fs::remove_file(&remux_path);
+                tmp_path
+            }
+        } else {
+            tmp_path
+        };
+
+        if fs::rename(&ready_path, &final_path).is_err() {
+            let _ = fs::remove_file(&ready_path);
             return Err("Failed to save SoundCloud cache".into());
         }
         prune_cache_dir(&self.cache_dir, MAX_CACHE_BYTES);
@@ -680,6 +829,14 @@ fn parse_user(value: &Value) -> Option<ScUser> {
 }
 
 pub(crate) fn parse_track(value: &Value) -> Option<ScTrackItem> {
+    if let Some(kind) = value.get("kind").and_then(Value::as_str)
+        && kind != "track"
+    {
+        return None;
+    }
+    if value.get("tracks").is_some() {
+        return None;
+    }
     let id = json_id(value.get("id"))?;
     let title = value
         .get("title")

@@ -34,15 +34,15 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     let modal = app.has_modal();
     app.graphics.begin_frame(context, modal);
     let [header, body] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
-    draw_source_header(frame, app, header);
+    draw_source_header(frame, app, inset_x(header));
     if app.active_tab != SourceTab::YouTube || !app.showing_ytm() {
         app.ytm.thumbnails.visible(&[], &[], false);
     }
     if app.showing_ytm() {
         let [content, player] =
             Layout::vertical([Constraint::Min(0), Constraint::Length(3)]).areas(body);
-        ytm_view::draw(frame, app, content);
-        compact_player::draw(frame, app, player);
+        ytm_view::draw(frame, app, inset_x(content));
+        compact_player::draw(frame, app, inset_x(player));
     } else if app.config.compact_mode || body.width < 72 || body.height < 16 {
         let player_height = if body.height >= 9 { 3 } else { 0 };
         let footer_height = u16::from(body.height >= 5);
@@ -55,23 +55,16 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         ])
         .areas(body);
 
-        let margin = u16::from(list_outer.width >= 36);
-        let [_, list_area, _] = Layout::horizontal([
-            Constraint::Length(margin),
-            Constraint::Min(0),
-            Constraint::Length(margin),
-        ])
-        .areas(list_outer);
-
-        list_pane::draw(frame, app, list_area);
+        list_pane::draw(frame, app, inset_x(list_outer));
         if player_height > 0 {
-            compact_player::draw(frame, app, player_area);
+            compact_player::draw(frame, app, inset_x(player_area));
         }
         if sep_height > 0 {
-            let hline = "─".repeat(sep_area.width as usize);
+            let sep_inner = inset_x(sep_area);
+            let hline = "─".repeat(sep_inner.width as usize);
             frame.render_widget(
                 Paragraph::new(hline).style(Style::default().fg(Color::Rgb(42, 46, 56))),
-                sep_area,
+                sep_inner,
             );
         }
         if footer_height > 0 {
@@ -141,6 +134,22 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
     if app.compatibility_mode() {
         appearance::apply_compatibility(frame.buffer_mut());
     }
+}
+
+fn inset_x(area: Rect) -> Rect {
+    let margin = if area.width >= 44 {
+        2
+    } else if area.width >= 30 {
+        1
+    } else {
+        0
+    };
+    Rect::new(
+        area.x.saturating_add(margin),
+        area.y,
+        area.width.saturating_sub(margin * 2),
+        area.height,
+    )
 }
 
 fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {

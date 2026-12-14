@@ -393,6 +393,9 @@ fn load_cache(path: &Path) -> LibraryCache {
                 let TrackSource::Local(path) = &track.source else {
                     return None;
                 };
+                if track.artist.eq_ignore_ascii_case("unknown artist") {
+                    track.artist = index::UNKNOWN_ARTIST.to_owned();
+                }
                 track.id = stable_track_id(path);
                 Some((path.clone(), track))
             })

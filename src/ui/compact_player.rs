@@ -22,10 +22,9 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     let show_volume = area.width >= 44;
     let show_expand = app.showing_ytm() && area.width >= 56;
 
-    let mut constraints = Vec::with_capacity(8);
+    let mut constraints = Vec::with_capacity(7);
     if show_badge {
-        constraints.push(Constraint::Length(3));
-        constraints.push(Constraint::Length(1));
+        constraints.push(Constraint::Length(cells("※ ")));
     }
     constraints.push(Constraint::Min(1));
     constraints.push(Constraint::Length(5));
@@ -48,11 +47,10 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     );
     if show_badge {
         frame.render_widget(
-            Paragraph::new(" ♪ ")
-                .style(Style::new().fg(Color::LightRed).bg(Color::Rgb(65, 34, 50))),
+            Paragraph::new("※ ").style(Style::new().fg(Color::LightRed)),
             cols[col],
         );
-        col += 2;
+        col += 1;
     }
     let label = app.current_track().map_or_else(
         || "No active track".to_owned(),
