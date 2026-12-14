@@ -1,4 +1,4 @@
-use crate::config::{app_data_dir, library_cache_path, lyrics_cache_dir};
+use crate::config::{app_data_dir, library_cache_path};
 use crate::core::library::is_link;
 use std::fs;
 use std::io;
@@ -38,7 +38,6 @@ pub fn print_info() -> io::Result<()> {
         ("Data (total)", data.clone()),
         ("Config", data.join("config.json")),
         ("Library cache", library_cache_path()),
-        ("Lyrics cache", lyrics_cache_dir()),
         ("Downloads", data.join("downloads")),
     ] {
         println!(
@@ -62,28 +61,14 @@ fn remove_cached_file(path: &Path) -> io::Result<bool> {
 }
 
 pub fn clear() -> io::Result<()> {
-    let count = clear_at(&app_data_dir(), &library_cache_path(), &lyrics_cache_dir())?;
+    let count = clear_at(&app_data_dir(), &library_cache_path())?;
     println!("Removed {count} cache files.");
     Ok(())
 }
 
-fn clear_at(root: &Path, library: &Path, lyrics: &Path) -> io::Result<usize> {
+fn clear_at(root: &Path, library: &Path) -> io::Result<usize> {
     if !metadata(root)?.is_some_and(|metadata| metadata.is_dir()) {
         return Ok(0);
     }
-    let mut count = usize::from(remove_cached_file(library)?);
-    if metadata(lyrics)?.is_some_and(|metadata| metadata.is_dir()) {
-        for entry in fs::read_dir(lyrics)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            if name
-                .to_str()
-                .and_then(|name| name.strip_suffix(".json"))
-                .is_some_and(|id| id.len() == 16 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            {
-                count += usize::from(remove_cached_file(&entry.path())?);
-            }
-        }
-    }
-    Ok(count)
+    Ok(usize::from(remove_cached_file(library)?))
 }

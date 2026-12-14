@@ -1,6 +1,5 @@
 use crate::core::audio::{BLOCK_FRAMES, MAX_CHANNELS, PcmBlock};
 use crate::core::stream::http_source::{HttpAudioError, HttpOpenOptions, RangeMediaSource};
-use crate::core::stream::icy::LiveIcySource;
 use crate::core::types::{Playable, SourceCapabilities, SourceFormatInfo, TrackId, TrackSource};
 use audioadapter_buffers::direct::SequentialSliceOfVecs;
 use crossbeam_channel::Sender;
@@ -131,7 +130,7 @@ impl TrackDecoder {
         playable: &Playable,
         out_rate: u32,
         out_channels: u16,
-        icy_title_tx: Option<Sender<String>>,
+        _icy_title_tx: Option<Sender<String>>,
         stream_open: Option<&HttpOpenOptions>,
     ) -> Result<Self, DecodeError> {
         let mut hint = Hint::new();
@@ -167,24 +166,6 @@ impl TrackDecoder {
                     hint.with_extension(ext);
                 }
                 (Box::new(src), sk, false, ext.to_ascii_uppercase())
-            }
-            TrackSource::LiveStream { url, .. } => {
-                let src = LiveIcySource::open(url.clone(), icy_title_tx)?;
-                let label = if let Some(ref mime) = src.mime_hint {
-                    hint.mime_type(mime);
-                    if mime.contains("aac") {
-                        "AAC"
-                    } else if mime.contains("ogg") {
-                        "OGG"
-                    } else if mime.contains("flac") {
-                        "FLAC"
-                    } else {
-                        "MP3"
-                    }
-                } else {
-                    "RADIO"
-                };
-                (Box::new(src), false, true, label.to_string())
             }
         };
 

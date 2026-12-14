@@ -1,5 +1,4 @@
 use crate::app::App;
-use crate::core::lyrics::{LyricLine, LyricsState};
 use crate::core::types::{
     CoverMode, GlyphPalette, PlayerView, TransportState, VisualizerMode, format_time_ms,
 };
@@ -11,10 +10,10 @@ use crate::ui::terminal_graphics::{PlacementRequest, RasterSource, Surface};
 use image::{Rgba, RgbaImage};
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
+use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, Wrap};
+use ratatui::widgets::Paragraph;
 use std::sync::{Arc, OnceLock};
 
 const HAND_LEFT: &[u8] = include_bytes!("../../assets/hand_left.png");
@@ -38,28 +37,11 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     cover_pane::draw_mode_bar(frame, app, chunks[0], &buttons);
 
     match app.view_mode {
-        PlayerView::CoverLyrics => draw_cover_and_lyrics(frame, app, chunks[1]),
-        PlayerView::SideLyrics => draw_side_lyrics(frame, app, chunks[1]),
         PlayerView::CoverOnly => draw_centered_cover(frame, app, chunks[1]),
         PlayerView::Split => return,
     }
 
     draw_zen_transport(frame, app, chunks[3]);
-}
-
-fn draw_cover_and_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
-    let lyric_h = if area.height >= 24 { 5 } else { 3 };
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(6),
-            Constraint::Length(1),
-            Constraint::Length(lyric_h),
-        ])
-        .split(area);
-
-    draw_centered_cover(frame, app, chunks[0]);
-    draw_karaoke_block(frame, app, chunks[2], lyric_h as usize);
 }
 
 fn draw_centered_cover(frame: &mut Frame, app: &mut App, area: Rect) {
@@ -231,7 +213,7 @@ mod hands_tests {
             GlyphPalette::Pixel,
         ] {
             app.config.glyph_palette = palette;
-            for view in [PlayerView::CoverLyrics, PlayerView::CoverOnly] {
+            for view in [PlayerView::CoverOnly] {
                 app.view_mode = view;
                 let off = draw(&mut terminal, &mut app);
                 let button = app
@@ -273,7 +255,7 @@ mod hands_tests {
                 assert!(!side_drawn(&modal, 0..20));
                 assert!(!side_drawn(&modal, 100..120));
                 app.show_help = false;
-                for key in ['h', '\u{0440}', 'H', '\u{0420}'] {
+                for key in ['h', 'H'] {
                     let old = app.zen_hands;
                     press(&mut app, key);
                     assert_eq!(app.zen_hands, !old, "{view:?} {key}");
@@ -286,11 +268,11 @@ mod hands_tests {
 
         app.view_mode = PlayerView::CoverOnly;
         press(&mut app, 'h');
-        for view in [PlayerView::Split, PlayerView::SideLyrics] {
+        for view in [PlayerView::Split] {
             app.view_mode = view;
             let on = draw(&mut terminal, &mut app);
             assert!(app.hitboxes.target(&HitAction::ToggleZenHands).is_none());
-            for key in ['h', '\u{0440}', 'H', '\u{0420}'] {
+            for key in ['h', 'H'] {
                 press(&mut app, key);
                 assert!(app.zen_hands);
             }
@@ -315,278 +297,6 @@ mod hands_tests {
             }
         }
     }
-}
-
-/// Side lyrics mode: cover on the left, vertically & horizontally centered prev/active/next lyrics on the right.
-fn draw_side_lyrics(frame: &mut Frame, app: &mut App, area: Rect) {
-    let cols = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Length(2),
-            Constraint::Percentage(46),
-            Constraint::Length(3),
-            Constraint::Min(20),
-            Constraint::Length(2),
-        ])
-        .split(area);
-
-    cover_pane::draw(frame, app, cols[1]);
-
-    let vlines: Vec<Line> = (0..cols[2].height)
-        .map(|_| {
-            Line::from(Span::styled(
-                " │ ",
-                Style::default().fg(Color::Rgb(42, 46, 56)),
-            ))
-        })
-        .collect();
-    frame.render_widget(Paragraph::new(vlines), cols[2]);
-
-    // Vertically center the prev / active / next lyrics block in the right pane
-    let block_h: u16 = 5; // prev, blank, ACTIVE, blank, next
-    let top_pad = cols[3].height.saturating_sub(block_h) / 2;
-    let right_rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(top_pad),
-            Constraint::Length(block_h),
-            Constraint::Min(0),
-        ])
-        .split(cols[3]);
-
-    draw_side_focused_lyrics(frame, app, right_rows[1]);
-}
-
-fn accent_color(app: &App) -> Color {
-    let (c1, _) = app.cover.accent_rgb();
-    Color::Rgb(c1.r.max(135), c1.g.max(135), c1.b.max(135))
-}
-
-/// Renders the active lyric line with per-word karaoke highlighting interpolated across the line's duration.
-fn build_active_word_line(
-    lines: &[LyricLine],
-    active_idx: usize,
-    pos_ms: u64,
-    track_dur_ms: Option<u64>,
-    accent: Color,
-) -> Line<'static> {
-    let line = &lines[active_idx];
-    let text = line.text.trim();
-    if text.is_empty() {
-        return Line::from("");
-    }
-
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.is_empty() {
-        return Line::from("");
-    }
-
-    let start_ms = line.time_ms;
-    let end_ms = lines
-        .get(active_idx + 1)
-        .map(|next| next.time_ms)
-        .or(track_dur_ms)
-        .unwrap_or(start_ms + 3500)
-        .max(start_ms + 400);
-    // Cap overly long instrumental gaps so words don't stall at the start of a line
-    let effective_dur = (end_ms - start_ms).min(7500).max(400);
-    let progress =
-        ((pos_ms.saturating_sub(start_ms)) as f64 / effective_dur as f64).clamp(0.0, 0.9999);
-
-    // Weight each word by its character count (+1 pause weight) for natural pacing
-    let weights: Vec<f64> = words
-        .iter()
-        .map(|w| f64::from(cells(w).max(1)) + 1.2)
-        .collect();
-    let total_w: f64 = weights.iter().sum();
-    let target_w = progress * total_w;
-
-    let mut acc = 0.0f64;
-    let mut active_word_idx = words.len() - 1;
-    for (i, w) in weights.iter().enumerate() {
-        acc += *w;
-        if target_w < acc {
-            active_word_idx = i;
-            break;
-        }
-    }
-
-    let sung_style = Style::default()
-        .fg(Color::Rgb(215, 222, 236))
-        .add_modifier(Modifier::BOLD);
-    let cur_style = Style::default()
-        .fg(accent)
-        .add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
-    let upcoming_style = Style::default().fg(Color::Rgb(145, 155, 175));
-
-    let mut spans: Vec<Span<'static>> = Vec::with_capacity(words.len() * 2 + 1);
-    for (i, w) in words.iter().enumerate() {
-        if i > 0 {
-            spans.push(Span::raw(" "));
-        }
-        let st = if i < active_word_idx {
-            sung_style
-        } else if i == active_word_idx {
-            cur_style
-        } else {
-            upcoming_style
-        };
-        spans.push(Span::styled((*w).to_string(), st));
-    }
-
-    Line::from(spans)
-}
-
-fn draw_karaoke_block(frame: &mut Frame, app: &App, area: Rect, max_lines: usize) {
-    let pos_ms = app.snapshot.position_ms;
-    let accent = accent_color(app);
-    let dim_near = Style::default().fg(Color::Rgb(110, 118, 134));
-    let dim_far = Style::default().fg(Color::Rgb(68, 74, 88));
-
-    let out_lines: Vec<Line<'static>> = match &app.lyrics {
-        LyricsState::Idle => vec![],
-        LyricsState::Loading { .. } => vec![Line::from(Span::styled("searching lyrics...", dim_near))],
-        LyricsState::Instrumental => vec![Line::from(Span::styled(
-            "♪ instrumental",
-            dim_near,
-        ))],
-        LyricsState::Unavailable => vec![Line::from(Span::styled("lyrics not found", dim_far))],
-        LyricsState::Synced { lines, .. } => {
-            let active = app.lyrics.active_synced_index(pos_ms);
-            let center = active.unwrap_or(0) as isize;
-            let half = (max_lines / 2) as isize;
-            let mut rendered = Vec::with_capacity(max_lines);
-            for offset in -half..=(max_lines as isize - half - 1) {
-                let idx = center + offset;
-                if idx < 0 || idx >= lines.len() as isize {
-                    rendered.push(Line::from(""));
-                } else if active == Some(idx as usize) {
-                    rendered.push(build_active_word_line(
-                        lines,
-                        idx as usize,
-                        pos_ms,
-                        app.snapshot.duration_ms,
-                        accent,
-                    ));
-                } else {
-                    let st = if offset.abs() == 1 { dim_near } else { dim_far };
-                    rendered.push(Line::from(Span::styled(
-                        lines[idx as usize].text.clone(),
-                        st,
-                    )));
-                }
-            }
-            rendered
-        }
-        LyricsState::Plain { lines, .. } => {
-            let start = app.lyrics_scroll.min(lines.len().saturating_sub(1));
-            lines
-                .iter()
-                .skip(start)
-                .take(max_lines)
-                .map(|l| Line::from(Span::styled(l.clone(), dim_near)))
-                .collect()
-        }
-    };
-
-    frame.render_widget(
-        Paragraph::new(out_lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: true }),
-        area,
-    );
-}
-
-/// Centered 3-line focus view (prev / ACTIVE with word highlight / next) with breathing space.
-fn draw_side_focused_lyrics(frame: &mut Frame, app: &App, area: Rect) {
-    let pos_ms = app.snapshot.position_ms;
-    let accent = accent_color(app);
-    let dim_prev_next = Style::default().fg(Color::Rgb(105, 114, 130));
-    let far = Style::default().fg(Color::Rgb(70, 76, 90));
-
-    let out_lines: Vec<Line<'static>> = match &app.lyrics {
-        LyricsState::Idle => vec![
-            Line::from(""),
-            Line::from(""),
-            Line::from(Span::styled("pick a track", far)),
-        ],
-        LyricsState::Loading { .. } => vec![
-            Line::from(""),
-            Line::from(""),
-            Line::from(Span::styled("searching lyrics...", dim_prev_next)),
-        ],
-        LyricsState::Instrumental => vec![
-            Line::from(""),
-            Line::from(""),
-            Line::from(Span::styled("♪ instrumental", dim_prev_next)),
-        ],
-        LyricsState::Unavailable => vec![
-            Line::from(""),
-            Line::from(""),
-            Line::from(Span::styled("lyrics not found", far)),
-        ],
-        LyricsState::Synced { lines, .. } => {
-            let active = app.lyrics.active_synced_index(pos_ms);
-            let cur = active.unwrap_or(0);
-            let prev_line = if active.is_some() && cur > 0 {
-                Line::from(Span::styled(lines[cur - 1].text.clone(), dim_prev_next))
-            } else {
-                Line::from("")
-            };
-            let active_line = if let Some(a) = active {
-                build_active_word_line(lines, a, pos_ms, app.snapshot.duration_ms, accent)
-            } else if !lines.is_empty() {
-                Line::from(Span::styled(lines[0].text.clone(), dim_prev_next))
-            } else {
-                Line::from("")
-            };
-            let next_idx = if active.is_some() { cur + 1 } else { 1 };
-            let next_line = if next_idx < lines.len() {
-                Line::from(Span::styled(lines[next_idx].text.clone(), dim_prev_next))
-            } else {
-                Line::from("")
-            };
-
-            vec![
-                prev_line,
-                Line::from(""),
-                active_line,
-                Line::from(""),
-                next_line,
-            ]
-        }
-        LyricsState::Plain { lines, .. } => {
-            let cur = app.lyrics_scroll.min(lines.len().saturating_sub(1));
-            let prev = if cur > 0 {
-                Line::from(Span::styled(lines[cur - 1].clone(), dim_prev_next))
-            } else {
-                Line::from("")
-            };
-            let active = lines
-                .get(cur)
-                .map(|s| {
-                    Line::from(Span::styled(
-                        s.clone(),
-                        Style::default()
-                            .fg(Color::White)
-                            .add_modifier(Modifier::BOLD),
-                    ))
-                })
-                .unwrap_or_else(|| Line::from(""));
-            let next = lines
-                .get(cur + 1)
-                .map(|s| Line::from(Span::styled(s.clone(), dim_prev_next)))
-                .unwrap_or_else(|| Line::from(""));
-            vec![prev, Line::from(""), active, Line::from(""), next]
-        }
-    };
-
-    frame.render_widget(
-        Paragraph::new(out_lines)
-            .alignment(Alignment::Center)
-            .wrap(Wrap { trim: true }),
-        area,
-    );
 }
 
 fn draw_zen_transport(frame: &mut Frame, app: &mut App, area: Rect) {

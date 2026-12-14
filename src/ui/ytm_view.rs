@@ -482,7 +482,7 @@ mod tests {
             let (mut app, _, _) = App::for_test(AppConfig::default());
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             let tabs = |app: &App| {
-                [SourceTab::Local, SourceTab::YouTube, SourceTab::Radio]
+                [SourceTab::Local, SourceTab::YouTube, SourceTab::SoundCloud]
                     .map(|tab| app.hitboxes.target(&HitAction::Tab(tab)).unwrap().rect)
             };
             draw(&mut terminal, &mut app);
@@ -492,10 +492,10 @@ mod tests {
                 [
                     Rect::new(0, 0, 7, 1),
                     Rect::new(14, 0, 9, 1),
-                    Rect::new(26, 0, 7, 1)
+                    Rect::new(26, 0, 12, 1)
                 ]
             );
-            click(&mut app, HitAction::Tab(SourceTab::Radio));
+            click(&mut app, HitAction::Tab(SourceTab::SoundCloud));
             draw(&mut terminal, &mut app);
             assert_eq!(tabs(&app), split_tabs);
             click(&mut app, HitAction::Tab(SourceTab::YouTube));
@@ -532,7 +532,7 @@ mod tests {
             for label in [
                 "1 local",
                 "2 youtube",
-                "3 radio",
+                "3 soundcloud",
                 "search…",
                 "▶ My Vibe",
                 "Track 0",
@@ -601,7 +601,7 @@ mod tests {
             draw(&mut terminal, &mut app);
             assert_eq!(tabs(&app), split_tabs);
             event(&mut app, KeyCode::Char('f'));
-            assert_eq!(app.view_mode, PlayerView::CoverLyrics);
+            assert_eq!(app.view_mode, PlayerView::CoverOnly);
             draw(&mut terminal, &mut app);
             assert!(
                 app.hitboxes
@@ -610,7 +610,7 @@ mod tests {
             );
             event(&mut app, KeyCode::Char('2'));
             assert!(!app.showing_ytm());
-            assert_eq!(app.view_mode, PlayerView::CoverLyrics);
+            assert_eq!(app.view_mode, PlayerView::CoverOnly);
             event(&mut app, KeyCode::Esc);
             assert!(app.showing_ytm());
             assert_eq!(app.ytm.current.card(), 6);

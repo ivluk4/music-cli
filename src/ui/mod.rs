@@ -5,16 +5,12 @@ pub mod cover_pane;
 pub mod hitboxes;
 pub mod icons;
 pub mod input;
-pub mod keymap;
 pub mod list_pane;
-pub(crate) mod lyrics_attachment;
 pub mod player_pane;
-mod playlists;
 mod sc_view;
 pub mod settings;
 pub mod terminal_graphics;
 pub mod text_input;
-mod ym_view;
 mod ytm_account;
 mod ytm_view;
 pub mod zen_view;
@@ -108,20 +104,14 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
 
     if app.ytm.account.dialog.is_some() {
         ytm_account::draw(frame, app, area);
-    } else if app.ym.auth_dialog.is_some() {
-        ym_view::draw_ym_auth_dialog(frame, app, area);
     } else if app.sc.auth_dialog.is_some() {
         sc_view::draw_sc_auth_dialog(frame, app, area);
     } else if app.show_folder_picker {
         draw_folder_picker(frame, app, area);
-    } else if let Some(dialog) = &app.lyrics_attachment {
-        lyrics_attachment::draw(frame, dialog, area);
     } else if app.show_settings {
         settings::draw_settings_overlay(frame, app, area);
     } else if app.show_help {
         draw_help_overlay(frame, area, app.active_tab);
-    } else if app.playlists.screen.is_some() {
-        playlists::draw(frame, app, area);
     }
     if app.compatibility_mode() {
         appearance::apply_compatibility(frame.buffer_mut());
@@ -133,9 +123,7 @@ fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
     let tabs = [
         (SourceTab::Local, "1 local", 0),
         (SourceTab::YouTube, "2 youtube", 14),
-        (SourceTab::Radio, "3 radio", 26),
-        (SourceTab::Yandex, "4 yandex", 36),
-        (SourceTab::SoundCloud, "5 soundcloud", 47),
+        (SourceTab::SoundCloud, "3 soundcloud", 26),
     ];
     for (tab, label, offset) in tabs {
         let rect = Rect::new(
@@ -165,10 +153,6 @@ fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
             "Loading…".into()
         }
         SourceTab::YouTube => app.ytm.current.grid_len().to_string(),
-        SourceTab::Radio if app.radio_busy => "Loading…".into(),
-        SourceTab::Radio => app.radio_stations.len().to_string(),
-        SourceTab::Yandex if app.ym.is_busy() => "Loading…".into(),
-        SourceTab::Yandex => app.ym.visible_len().to_string(),
         SourceTab::SoundCloud if app.sc.is_busy() => "Loading…".into(),
         SourceTab::SoundCloud => app.sc.visible_len().to_string(),
     };
@@ -176,18 +160,6 @@ fn draw_source_header(frame: &mut Frame, app: &mut App, area: Rect) {
     if area.width >= 35_u16.saturating_add(width) {
         let rect = Rect::new(area.right() - width, area.y, width, area.height);
         frame.render_widget(Paragraph::new(count).style(dim), rect);
-    }
-    let label = if app.playlists.job.is_some() {
-        "F7 import…"
-    } else {
-        "F7 playlists"
-    };
-    let label_width = icons::cells(label);
-    if area.width >= 37 + label_width + width {
-        let rect = Rect::new(area.x + 35, area.y, label_width, 1);
-        frame.render_widget(Paragraph::new(label).style(dim), rect);
-        app.hitboxes
-            .add(rect, HitAction::Playlists(playlists::Action::Toggle));
     }
 }
 
@@ -274,7 +246,7 @@ fn draw_help_overlay(frame: &mut Frame, area: Rect, tab: SourceTab) {
         if tab == SourceTab::YouTube {
             Line::from("  F1–F4  Home / Navigator / Library / Likes")
         } else {
-            Line::from("  1–5               local / YouTube / radio / Yandex / SoundCloud")
+            Line::from("  1–3               local / YouTube / SoundCloud")
         },
         Line::from("  enter / 2×click   play selected track"),
         Line::from("  space             pause / resume"),
@@ -283,8 +255,6 @@ fn draw_help_overlay(frame: &mut Frame, area: Rect, tab: SourceTab) {
         Line::from("  - / +  ([ / ])    volume −5% / +5%"),
         Line::from("  ↑ / ↓  (j / k)    navigate list (and mouse wheel)"),
         Line::from("  / or .            search (esc — exit)"),
-        Line::from("  F7                playlists and import from file or Spotify"),
-        Line::from("  t                 attach lyrics to local track"),
         Line::from("  s / shift+s       cycle sort field / direction"),
         Line::from("  z / r             shuffle / repeat"),
         Line::from("  tab / f           switch player view"),
@@ -292,7 +262,7 @@ fn draw_help_overlay(frame: &mut Frame, area: Rect, tab: SourceTab) {
         Line::from("  click \"view\"      switch player view"),
         Line::from("  v / g / e         cover · ASCII/Pixel/HD · visualizer"),
         Line::from("  h                 hands in centered Zen view"),
-        Line::from("  d / b / i         download from youtube / ★ radio / install yt-dlp"),
+        Line::from("  d / i             download from youtube / install yt-dlp"),
         #[cfg(windows)]
         Line::from("  o                 settings (DAC / WASAPI Shared & Exclusive)"),
         #[cfg(target_os = "linux")]
@@ -365,7 +335,7 @@ fn draw_folder_picker(frame: &mut Frame, app: &App, area: Rect) {
 
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        "  enter: open folder · ↑/↓: pick from list · esc: close (youtube/radio still work)",
+        "  enter: open folder · ↑/↓: pick from list · esc: close (youtube/soundcloud still work)",
         dim,
     )));
     lines.push(Line::from(Span::styled(&rule, dim)));

@@ -1,7 +1,6 @@
 use crate::app::App;
 use crate::app::ytm_account::AccountAction;
 use crate::core::audio::eq::{BAND_LABELS, EqPreset};
-use crate::core::discord_rpc::valid_client_id;
 use crate::core::media_controls::hotkey::HotkeyAction;
 use crate::core::types::IconSet;
 use crate::ui::hitboxes::{HitAction, HitLayer};
@@ -33,8 +32,6 @@ pub enum SettingsAction {
     EqPreset,
     EqBand(usize),
     EqReset,
-    DiscordToggle,
-    DiscordClientId,
     #[cfg(windows)]
     TrayEnabled,
     #[cfg(windows)]
@@ -349,21 +346,6 @@ fn rows(app: &App) -> Vec<Row> {
     rows.push(Row::action(SettingsAction::EqReset, "Reset to Flat"));
 
     rows.push(Row::section("Background controls"));
-    rows.push(Row::action(
-        SettingsAction::DiscordToggle,
-        format!(
-            "Discord Rich Presence · {}",
-            enabled_label(app.config.discord_rpc_enabled)
-        ),
-    ));
-    rows.push(Row::action(
-        SettingsAction::DiscordClientId,
-        if valid_client_id(&app.config.discord_rpc_client_id) {
-            "Discord Application ID · set"
-        } else {
-            "Discord Application ID · configure"
-        },
-    ));
     #[cfg(target_os = "linux")]
     rows.push(Row::info(
         "mpris",
@@ -496,12 +478,9 @@ pub fn activate(app: &mut App, action: SettingsAction) {
         SettingsAction::GlyphMode => app.cycle_glyph_palette(),
         SettingsAction::Icons => app.toggle_icon_set(),
         SettingsAction::GlobalHotkeys => app.toggle_global_hotkeys(),
-        SettingsAction::Hotkey(_) | SettingsAction::DiscordClientId => {
+        SettingsAction::Hotkey(hotkey) => {
             let mut input = TextField::default();
-            match action {
-                SettingsAction::Hotkey(hotkey) => input.set(hotkey.field(&app.config)),
-                _ => input.set(&app.config.discord_rpc_client_id),
-            }
+            input.set(hotkey.field(&app.config));
             app.settings.focus = action.clone();
             app.settings.edit = Some(SettingsEdit {
                 action,
@@ -524,7 +503,6 @@ pub fn activate(app: &mut App, action: SettingsAction) {
             eq.preset = EqPreset::Flat;
             app.apply_equalizer(eq);
         }
-        SettingsAction::DiscordToggle => app.toggle_discord(),
         #[cfg(windows)]
         SettingsAction::TrayEnabled => app.toggle_tray(),
         #[cfg(windows)]
@@ -547,18 +525,13 @@ pub fn handle_edit(app: &mut App, key: KeyEvent) {
     let Some(mut edit) = app.settings.edit.take() else {
         return;
     };
-    match crate::ui::keymap::command_key(key) {
-        Some(KeyCode::Esc) => {}
-        Some(KeyCode::Enter) => {
-            let result = match edit.action {
-                SettingsAction::Hotkey(action) => {
-                    app.set_global_hotkey(action, edit.input.as_str())
-                }
-                _ => app
-                    .set_discord_client_id(edit.input.as_str())
-                    .map_err(str::to_owned),
+    match key.code {
+        KeyCode::Esc => {}
+        KeyCode::Enter => {
+            let SettingsAction::Hotkey(action) = edit.action else {
+                return;
             };
-            if let Err(error) = result {
+            if let Err(error) = app.set_global_hotkey(action, edit.input.as_str()) {
                 edit.error = Some(error);
                 app.settings.edit = Some(edit);
             }
@@ -599,13 +572,10 @@ pub fn draw_settings_overlay(frame: &mut Frame, app: &mut App, area: Rect) {
     let viewport = block.inner(popup);
     if let Some(edit) = app.settings.edit.as_ref() {
         let (before, after) = edit.input.visible_parts(viewport.width);
-        let (title, hint) = match edit.action {
-            SettingsAction::Hotkey(action) => (action.label(), "Example: Ctrl+Alt+Space"),
-            _ => (
-                "Discord Application ID",
-                "ID from Discord Developer Portal · leave empty to reset",
-            ),
+        let SettingsAction::Hotkey(action) = edit.action else {
+            return;
         };
+        let (title, hint) = (action.label(), "Example: Ctrl+Alt+Space");
         let mut lines = vec![
             title.to_owned(),
             format!("{before}▌{after}"),
@@ -772,7 +742,7 @@ mod tests {
     }
 
     #[test]
-    fn tab_arrows_and_russian_keys_focus_stable_rows_and_scroll_them_into_view() {
+    fn tab_arrows_and_vi_keys_focus_stable_rows_and_scroll_them_into_view() {
         let (mut app, _commands, _events) = App::for_test(AppConfig::default());
         app.show_settings = true;
         app.audio_devices = (0..24).map(|id| format!("DAC {id:02}")).collect();
@@ -788,10 +758,10 @@ mod tests {
         assert_eq!(focused(&app), SettingsAction::Close);
         key(&mut app, KeyCode::Up, KeyModifiers::NONE);
         assert_eq!(focused(&app), SettingsAction::Close);
-        key(&mut app, KeyCode::Char('\u{043E}'), KeyModifiers::NONE); // J
+        key(&mut app, KeyCode::Char('j'), KeyModifiers::NONE);
         key(&mut app, KeyCode::Down, KeyModifiers::NONE);
         assert_eq!(focused(&app), SettingsAction::Device(None));
-        key(&mut app, KeyCode::Char('\u{043B}'), KeyModifiers::NONE); // K
+        key(&mut app, KeyCode::Char('k'), KeyModifiers::NONE);
         assert_eq!(focused(&app), SettingsAction::LibraryFolder);
 
         key(&mut app, KeyCode::BackTab, KeyModifiers::SHIFT);
@@ -899,7 +869,7 @@ mod tests {
             assert_eq!(app.view_mode, crate::core::types::PlayerView::Split);
             terminal.draw(|frame| draw_ui(frame, &mut app)).unwrap();
             click(&mut app, view);
-            assert_eq!(app.view_mode, crate::core::types::PlayerView::CoverLyrics);
+            assert_eq!(app.view_mode, crate::core::types::PlayerView::CoverOnly);
         }
     }
 

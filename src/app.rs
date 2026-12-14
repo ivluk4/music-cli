@@ -1,16 +1,13 @@
 mod background;
 pub mod local;
-pub mod playlists;
 pub mod sc;
 mod transport;
-pub mod ym;
 pub mod ytm;
 pub mod ytm_account;
 
 use self::local::{LocalRow, LocalState};
 use self::sc::ScState;
 use self::transport::Transport;
-use self::ym::YmState;
 use self::ytm::YtmState;
 use crate::config::{
     AppConfig, LibraryOrigin, StartupLibrary, library_cache_path, load_config, normalize_roots,
@@ -18,29 +15,27 @@ use crate::config::{
 };
 use crate::core::art::{ArtLoaded, ArtRequest, CoverRenderer, CoverTexture, spawn_art_worker};
 use crate::core::audio::AudioEngine;
+use crate::core::audio::eq::EqSettings;
 use crate::core::audio::shared::list_output_devices;
 use crate::core::diagnostics::redact;
 use crate::core::fft::AudioAnalyzer;
 use crate::core::library::{LibraryEvent, index::deduplicate_roots};
-use crate::core::lyrics::{LyricsLoaded, LyricsRequest, LyricsState, spawn_lyrics_worker};
-use crate::core::queue::{QueueSource, QueueState};
+use crate::core::queue::QueueState;
 use crate::core::stream::youtube::{
     CancelOnDrop, ResolveRequest, ResolveResponse, StreamRequest, StreamResult, spawn_resolver,
     spawn_stream_worker,
 };
 use crate::core::types::{
-    AudioCommand, AudioEvent, OutputMode, PlaybackSnapshot, PlayerView, RadioStation, RequestId,
-    SortDir, SortField, SourceTab, TrackId, TrackMeta, TrackSource, TransportState,
+    AudioCommand, AudioEvent, OutputMode, PlaybackSnapshot, PlayerView, RequestId, SortDir,
+    SortField, SourceTab, TrackId, TrackMeta, TransportState,
 };
 use crate::core::ytm::model::YtmItem;
 use crate::core::ytm::worker::{CatalogRequest, CatalogResponse};
-use crate::core::{audio::eq::EqSettings, discord_rpc::DiscordPresence};
 use crate::ui::hitboxes::HitboxRegistry;
 use crate::ui::settings::SettingsState;
 use crate::ui::text_input::TextField;
 use crossbeam_channel::{Receiver, Sender};
-use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,13 +79,6 @@ pub struct App {
     art_track: Option<TrackId>,
     terminal_compatibility: bool,
 
-    pub lyrics: LyricsState,
-    pub lyrics_req_tx: Sender<LyricsRequest>,
-    pub lyrics_res_rx: Receiver<LyricsLoaded>,
-    pub loaded_lyrics_track: Option<TrackId>,
-    lyrics_revision: u64,
-    pub lyrics_scroll: usize,
-    pub(crate) lyrics_attachment: Option<crate::ui::lyrics_attachment::Dialog>,
     pub view_mode: PlayerView,
     pub zen_hands: bool,
 
@@ -106,16 +94,12 @@ pub struct App {
     pub visible_ids: Vec<TrackId>,
     pub local_rows: Vec<LocalRow>,
     pub local: LocalState,
-    pub playlists: playlists::PlaylistState,
     pub selected_idx: usize,
     pub list_scroll: usize,
 
     pub queue: QueueState,
     transport: Transport,
     pub ytm: YtmState,
-    pub ym: YmState,
-    ym_req_tx: Sender<crate::core::ym::worker::YmRequest>,
-    ym_res_rx: Receiver<crate::core::ym::worker::YmResponse>,
     pub sc: ScState,
     sc_req_tx: Sender<crate::core::sc::worker::ScRequest>,
     sc_res_rx: Receiver<crate::core::sc::worker::ScResponse>,
@@ -127,7 +111,6 @@ pub struct App {
     pending_stream_meta: Option<TrackMeta>,
 
     pub active_tab: SourceTab,
-    radio_search: TextField,
     pub search_focused: bool,
     pub show_help: bool,
     pub show_settings: bool,
@@ -141,13 +124,7 @@ pub struct App {
 
     pub stream_req_tx: Sender<StreamRequest>,
     pub stream_res_rx: Receiver<StreamResult>,
-    pub radio_stations: Vec<RadioStation>,
-    pub radio_selected: usize,
-    pub radio_scroll: usize,
-    pub radio_busy: bool,
-    pub radio_loaded_once: bool,
     pub stream_now_playing: Option<TrackMeta>,
-    discord: DiscordPresence,
 
     pub status_msg: Option<(String, Instant)>,
     pub audio_output_error: Option<String>,
@@ -192,7 +169,6 @@ impl App {
             .audio
             .cmd_tx
             .send(AudioCommand::SetEqualizer(app.config.equalizer));
-        app.refresh_discord();
         app.terminal_compatibility = terminal_compatibility;
         app.library_startup = library_startup;
         app.ytm.capabilities.checking = app
@@ -202,9 +178,6 @@ impl App {
         app.config_save_error = config_error;
         app.local.download_dir = Some(crate::config::app_data_dir().join("downloads"));
         app.local.cache_path = Some(library_cache_path());
-        app.playlists = playlists::PlaylistState::load(
-            crate::config::app_data_dir().join("imported-playlists.json"),
-        );
         app.restore_ytm_account();
         app.initialize_active_tab();
         Ok(app)
@@ -243,11 +216,8 @@ impl App {
     fn with_audio(config: AppConfig, audio: AudioEngine, analyzer: AudioAnalyzer) -> Self {
         let snapshot = audio.snapshot();
         let (art_req_tx, art_res_rx) = spawn_art_worker();
-        let (lyrics_req_tx, lyrics_res_rx) = spawn_lyrics_worker();
         let (stream_req_tx, stream_res_rx) = spawn_stream_worker();
         let (catalog_tx, catalog_rx) = crate::core::ytm::worker::spawn();
-        let (ym_req_tx, ym_res_rx) =
-            crate::core::ym::worker::spawn_ym_worker(crate::config::app_data_dir());
         let (sc_req_tx, sc_res_rx) =
             crate::core::sc::worker::spawn_sc_worker(crate::config::app_data_dir());
         let (resolve_results, resolve_rx) = crossbeam_channel::bounded(16);
@@ -259,11 +229,7 @@ impl App {
             active_tab: config.active_tab,
             view_mode: Self::configured_view(&config),
             local: LocalState::new(config.local_view),
-            playlists: playlists::PlaylistState::default(),
             ytm: YtmState::new(config.ytm_player_view),
-            ym: YmState::default(),
-            ym_req_tx,
-            ym_res_rx,
             sc: ScState::default(),
             sc_req_tx,
             sc_res_rx,
@@ -279,13 +245,6 @@ impl App {
             loaded_art_track: None,
             art_track: None,
             terminal_compatibility: false,
-            lyrics: LyricsState::Idle,
-            lyrics_req_tx,
-            lyrics_res_rx,
-            loaded_lyrics_track: None,
-            lyrics_revision: 0,
-            lyrics_scroll: 0,
-            lyrics_attachment: None,
             library_rx: crossbeam_channel::never(),
             scan_cancel: Arc::new(AtomicBool::new(false)),
             scanning: false,
@@ -306,7 +265,6 @@ impl App {
             prefetch_tx,
             resolve_rx,
             pending_stream_meta: None,
-            radio_search: TextField::default(),
             search_focused: false,
             show_help: false,
             show_settings: false,
@@ -319,13 +277,7 @@ impl App {
             pending_device: None,
             stream_req_tx,
             stream_res_rx,
-            radio_stations: Vec::new(),
-            radio_selected: 0,
-            radio_scroll: 0,
-            radio_busy: false,
-            radio_loaded_once: false,
             stream_now_playing: None,
-            discord: DiscordPresence::default(),
             status_msg: None,
             audio_output_error: None,
             background_diagnostics: Vec::new(),
@@ -401,12 +353,6 @@ impl App {
         if let Some(local) = self.local_track(tid) {
             return Some(local);
         }
-        if let Some(entry) = self.queue.current()
-            && entry.track_id == tid
-            && let crate::core::queue::QueueSource::ImportedLocal(meta) = &entry.source
-        {
-            return Some(meta);
-        }
         if let Some(ref stream) = self.stream_now_playing
             && stream.id == tid
         {
@@ -420,9 +366,7 @@ impl App {
             self.finish_library_startup(startup);
         }
         self.handle_ytm_account();
-        self.poll_ym();
         self.poll_sc();
-        self.poll_playlist_import();
         self.snapshot = self.audio.snapshot();
         self.refresh_pause_request();
         while let Ok(response) = self.catalog_rx.try_recv() {
@@ -477,32 +421,9 @@ impl App {
                     self.ytm.playback_error = None;
                     self.set_status("yt-dlp installed");
                 }
-                StreamResult::RadioSearchDone(stations) => {
-                    self.radio_busy = false;
-                    self.radio_loaded_once = true;
-                    // Put user favorites first, then search results (deduped by uuid)
-                    let mut combined = self.config.favorite_stations.clone();
-                    let fav_ids: HashSet<String> =
-                        combined.iter().map(|s| s.uuid.clone()).collect();
-                    for s in stations {
-                        if !fav_ids.contains(&s.uuid) {
-                            combined.push(s);
-                        }
-                    }
-                    for station in &mut combined {
-                        station.name = redact(&station.name);
-                    }
-                    self.radio_stations = combined;
-                    self.radio_selected = 0;
-                    self.radio_scroll = 0;
-                }
                 StreamResult::YtHelperFailed(message) => {
                     self.ytm.helper_installing = false;
                     self.ytm.helper_error = Some(redact(&message));
-                    self.set_status(message);
-                }
-                StreamResult::RadioSearchFailed(message) => {
-                    self.radio_busy = false;
                     self.set_status(message);
                 }
             }
@@ -541,19 +462,7 @@ impl App {
                     position_ms,
                     autoplay,
                 } => self.handle_source_failed(error, request_id, track_id, position_ms, autoplay),
-                AudioEvent::StreamMetadata { title } => {
-                    if let Some(ref mut meta) = self.stream_now_playing
-                        && self.snapshot.track_id == Some(meta.id)
-                        && matches!(meta.source, TrackSource::LiveStream { .. })
-                    {
-                        if let Some((a, t)) = title.split_once(" - ") {
-                            meta.artist = a.trim().to_string();
-                            meta.title = t.trim().to_string();
-                        } else {
-                            meta.title = title;
-                        }
-                    }
-                }
+                AudioEvent::StreamMetadata { .. } => {}
                 AudioEvent::Error { message, .. } => {
                     self.set_status(message);
                 }
@@ -630,37 +539,6 @@ impl App {
                     .set_texture(loaded.texture, self.config.transition_particles);
             }
         }
-
-        if self.loaded_lyrics_track != self.snapshot.track_id {
-            self.loaded_lyrics_track = self.snapshot.track_id;
-            self.lyrics_scroll = 0;
-            self.lyrics_revision = self.lyrics_revision.wrapping_add(1);
-            if let Some(meta) = self.current_track().cloned() {
-                self.lyrics = LyricsState::Loading { track_id: meta.id };
-                let _ = self.lyrics_req_tx.try_send(LyricsRequest {
-                    revision: self.lyrics_revision,
-                    track_id: meta.id,
-                    source: meta.source,
-                    artist: meta.artist,
-                    title: meta.title,
-                    album: meta.album,
-                    duration_ms: meta.duration_ms,
-                });
-            } else {
-                self.lyrics = LyricsState::Idle;
-            }
-        }
-
-        // Apply loaded lyrics only if they still match the current track
-        while let Ok(loaded) = self.lyrics_res_rx.try_recv() {
-            if self.loaded_lyrics_track == Some(loaded.track_id)
-                && self.lyrics_revision == loaded.revision
-            {
-                self.lyrics = loaded.state;
-            }
-        }
-        crate::ui::lyrics_attachment::poll(self);
-        self.discord.update(&self.snapshot, self.current_track());
 
         self.refresh_prefetch_near_eof();
         self.prefetch_mix();
@@ -847,50 +725,7 @@ impl App {
             || self.show_folder_picker
             || self.show_help
             || self.ytm.account.dialog.is_some()
-            || self.ym.auth_dialog.is_some()
             || self.sc.auth_dialog.is_some()
-            || self.playlists.screen.is_some()
-            || self.lyrics_attachment.is_some()
-    }
-
-    pub(crate) fn open_lyrics_attachment(&mut self) {
-        let selected = (self.active_tab == SourceTab::Local && self.view_mode == PlayerView::Split)
-            .then(|| self.local_rows.get(self.selected_idx)?.track)
-            .flatten()
-            .and_then(|id| self.local_track(id));
-        let current = self
-            .current_track()
-            .filter(|track| matches!(track.source, TrackSource::Local(_)));
-        let Some(track) = selected.or(current) else {
-            self.set_status("Select a local track");
-            return;
-        };
-        let TrackSource::Local(path) = &track.source else {
-            return;
-        };
-        self.lyrics_attachment = Some(crate::ui::lyrics_attachment::Dialog::new(
-            track.id,
-            path.clone(),
-            track.title.clone(),
-        ));
-        self.hitboxes.invalidate();
-    }
-
-    pub(crate) fn apply_attached_lyrics(&mut self, track_id: TrackId, state: LyricsState) {
-        if self.snapshot.track_id == Some(track_id) {
-            self.loaded_lyrics_track = Some(track_id);
-            self.lyrics_revision = self.lyrics_revision.wrapping_add(1);
-            self.lyrics = state;
-            self.lyrics_scroll = 0;
-        }
-    }
-
-    pub fn scroll_lyrics(&mut self, delta: isize) {
-        if let LyricsState::Plain { lines, .. } = &self.lyrics {
-            let max_s = lines.len().saturating_sub(1);
-            self.lyrics_scroll =
-                (self.lyrics_scroll as isize + delta).clamp(0, max_s as isize) as usize;
-        }
     }
 
     pub fn cycle_sort(&mut self, reverse_dir_only: bool) {
@@ -958,8 +793,6 @@ impl App {
         match self.active_tab {
             SourceTab::Local => self.local.search(),
             SourceTab::YouTube => &self.ytm.search,
-            SourceTab::Radio => &self.radio_search,
-            SourceTab::Yandex => &self.ym.search,
             SourceTab::SoundCloud => &self.sc.search,
         }
     }
@@ -968,8 +801,6 @@ impl App {
         match self.active_tab {
             SourceTab::Local => self.local.search_mut(),
             SourceTab::YouTube => &mut self.ytm.search,
-            SourceTab::Radio => &mut self.radio_search,
-            SourceTab::Yandex => &mut self.ym.search,
             SourceTab::SoundCloud => &mut self.sc.search,
         }
     }
@@ -999,17 +830,6 @@ impl App {
         if self.active_tab == SourceTab::YouTube {
             self.start_ytm_browser();
         }
-        if self.active_tab == SourceTab::Radio && !self.radio_loaded_once && !self.radio_busy {
-            self.radio_busy = self
-                .stream_req_tx
-                .try_send(StreamRequest::RadioSearch {
-                    query: String::new(),
-                })
-                .is_ok();
-        }
-        if self.active_tab == SourceTab::Yandex {
-            self.init_ym_tab();
-        }
         if self.active_tab == SourceTab::SoundCloud {
             self.init_sc_tab();
         }
@@ -1020,14 +840,6 @@ impl App {
         match self.active_tab {
             SourceTab::Local => self.play_selected(),
             SourceTab::YouTube => self.submit_ytm_search(),
-            SourceTab::Radio => {
-                let q = self.search_field().as_str().trim().to_string();
-                self.radio_busy = true;
-                let _ = self
-                    .stream_req_tx
-                    .try_send(StreamRequest::RadioSearch { query: q });
-            }
-            SourceTab::Yandex => self.submit_ym_search(),
             SourceTab::SoundCloud => self.submit_sc_search(),
         }
     }
@@ -1036,51 +848,6 @@ impl App {
         match self.active_tab {
             SourceTab::Local => self.play_selected(),
             SourceTab::YouTube => self.ytm_activate(),
-            SourceTab::Radio => {
-                if let Some(st) = self.radio_stations.get(self.radio_selected).cloned() {
-                    let tid = hash_str(&format!("radio:{}", st.uuid));
-                    let meta = TrackMeta {
-                        id: tid,
-                        source: TrackSource::LiveStream {
-                            url: st.url_resolved.clone(),
-                            station_name: st.name.clone(),
-                            station_uuid: Some(st.uuid.clone()),
-                        },
-                        file_name: st.name.clone(),
-                        title: st.name.clone(),
-                        artist: format!("RADIO · {}", st.country),
-                        album: "Radio".to_string(),
-                        year: None,
-                        album_artist: None,
-                        track_number: None,
-                        disc_number: None,
-                        duration_ms: None,
-                        container: "live".to_string(),
-                        codec: st.codec.clone(),
-                        sample_rate: None,
-                        channels: Some(2),
-                        bit_depth: None,
-                        bitrate_kbps: if st.bitrate > 0 {
-                            Some(st.bitrate)
-                        } else {
-                            None
-                        },
-                        file_size: 0,
-                        mtime_secs: 0,
-                        first_seen_secs: 0,
-                        search_haystack: String::new(),
-                    };
-                    self.set_status(format!("Connecting to radio: {}…", st.name));
-                    self.start_queue(
-                        vec![(tid, QueueSource::Radio(Box::new(meta)))],
-                        0,
-                        true,
-                        None,
-                        false,
-                    );
-                }
-            }
-            SourceTab::Yandex => self.ym_activate(),
             SourceTab::SoundCloud => self.sc_activate(),
         }
     }
@@ -1160,28 +927,6 @@ impl App {
         } else {
             self.ytm.helper_error = Some("yt-dlp installer busy. Try again".into());
         }
-    }
-
-    pub fn toggle_favorite_radio(&mut self) {
-        if self.active_tab != SourceTab::Radio {
-            return;
-        }
-        let Some(st) = self.radio_stations.get(self.radio_selected).cloned() else {
-            return;
-        };
-        if let Some(pos) = self
-            .config
-            .favorite_stations
-            .iter()
-            .position(|f| f.uuid == st.uuid)
-        {
-            self.config.favorite_stations.remove(pos);
-            self.set_status(format!("Removed from favorites: {}", st.name));
-        } else {
-            self.config.favorite_stations.push(st.clone());
-            self.set_status(format!("Added to favorites ★: {}", st.name));
-        }
-        self.persist_config();
     }
 
     pub fn open_settings(&mut self) {
@@ -1310,14 +1055,6 @@ impl App {
         match self.active_tab {
             SourceTab::Local => self.move_selection(delta),
             SourceTab::YouTube => self.ytm_move_grid(0, delta),
-            SourceTab::Radio => {
-                if !self.radio_stations.is_empty() {
-                    let max_i = self.radio_stations.len() - 1;
-                    self.radio_selected =
-                        (self.radio_selected as isize + delta).clamp(0, max_i as isize) as usize;
-                }
-            }
-            SourceTab::Yandex => self.move_ym_selection(delta),
             SourceTab::SoundCloud => self.move_sc_selection(delta),
         }
     }
@@ -1332,20 +1069,6 @@ impl App {
                 }
             }
             SourceTab::YouTube => {}
-            SourceTab::Radio => {
-                let idx = self.radio_scroll + row;
-                if idx < self.radio_stations.len() {
-                    self.radio_selected = idx;
-                    self.play_current_tab_selection();
-                }
-            }
-            SourceTab::Yandex => {
-                let idx = self.ym.scroll + row;
-                if idx < self.ym.visible_len() {
-                    self.ym.selected = idx;
-                    self.ym_activate();
-                }
-            }
             SourceTab::SoundCloud => {
                 let idx = self.sc.scroll + row;
                 if idx < self.sc.visible_len() {
@@ -1375,32 +1098,7 @@ impl App {
         }
     }
 
-    fn refresh_discord(&mut self) {
-        self.discord.configure(
-            self.config.discord_rpc_enabled,
-            &self.config.discord_rpc_client_id,
-        );
-    }
-
-    pub fn toggle_discord(&mut self) {
-        self.config.discord_rpc_enabled = !self.config.discord_rpc_enabled;
-        self.refresh_discord();
-        self.persist_config();
-    }
-
-    pub fn set_discord_client_id(&mut self, input: &str) -> Result<(), &'static str> {
-        let id = input.trim();
-        if !id.is_empty() && !crate::core::discord_rpc::valid_client_id(id) {
-            return Err("Application ID must consist of digits");
-        }
-        self.config.discord_rpc_client_id = id.to_owned();
-        self.refresh_discord();
-        self.persist_config();
-        Ok(())
-    }
-
     pub fn shutdown(&mut self) -> Option<&str> {
-        self.discord.shutdown();
         self.scan_cancel.store(true, Ordering::Relaxed);
         self.cancel_ytm_download();
         self.transport = transport::Transport::default();
@@ -1417,12 +1115,6 @@ impl App {
         self.audio.shutdown();
         self.config_save_error.as_deref()
     }
-}
-
-fn hash_str(s: &str) -> TrackId {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    s.hash(&mut h);
-    h.finish()
 }
 
 #[cfg(test)]
@@ -1489,7 +1181,7 @@ mod tests {
         let file = TestConfigFile::create(&config);
         let (mut app, _, _) = App::for_test(config);
         app.test_config = ConfigTestTarget::File(file.0.clone());
-        app.view_mode = PlayerView::CoverLyrics;
+        app.view_mode = PlayerView::CoverOnly;
         app.toggle_zen_hands();
         let saved = file.read();
         assert!(saved.zen_hands);
@@ -1513,7 +1205,6 @@ mod tests {
         app.switch_tab(SourceTab::YouTube);
         app.cycle_player_view();
         app.cycle_player_view();
-        app.cycle_player_view();
         app.cycle_cover_mode();
         app.cycle_glyph_palette();
         app.ytm_account_action(ytm_account::AccountAction::Save);
@@ -1524,14 +1215,14 @@ mod tests {
         let (mut restored, _, _) = App::for_test(saved);
         assert_eq!(restored.active_tab, SourceTab::YouTube);
         assert!(!restored.showing_ytm());
-        assert_eq!(restored.view_mode, PlayerView::SideLyrics);
+        assert_eq!(restored.view_mode, PlayerView::CoverOnly);
         assert_eq!(
             restored.config.cover_mode,
             crate::core::types::CoverMode::Spin3D
         );
         assert_eq!(restored.config.glyph_palette, GlyphPalette::Pixel);
         restored.switch_tab(SourceTab::Local);
-        assert_eq!(restored.view_mode, PlayerView::CoverLyrics);
+        assert_eq!(restored.view_mode, PlayerView::CoverOnly);
         assert_eq!(restored.local.view, local::LocalView::Artists);
         app.ytm_account_action(ytm_account::AccountAction::Save);
         assert!(!file.read().ytm_save_session);

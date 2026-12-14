@@ -364,7 +364,6 @@ fn draw_buttons(frame: &mut Frame, app: &mut App, area: Rect, buttons: &[(String
 mod tests {
     use super::*;
     use crate::config::AppConfig;
-    use crate::core::lyrics::LyricsState;
     use crate::core::types::{GlyphPalette, PlayerView};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
@@ -470,18 +469,9 @@ mod tests {
     fn every_view_renders_all_cover_and_visualizer_pairs_in_both_sizes() {
         for (width, height) in [(80, 24), (120, 36)] {
             let (mut app, _commands, _events) = App::for_test(AppConfig::default());
-            app.lyrics = LyricsState::Plain {
-                lines: vec!["Lyrics check".into()],
-                source: "fixture".into(),
-            };
             app.analyzer.frame_mut().peaks.fill(0.98);
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-            for view in [
-                PlayerView::Split,
-                PlayerView::CoverLyrics,
-                PlayerView::SideLyrics,
-                PlayerView::CoverOnly,
-            ] {
+            for view in [PlayerView::Split, PlayerView::CoverOnly] {
                 app.view_mode = view;
                 for cover_mode in [CoverMode::Disc, CoverMode::StaticGlow, CoverMode::Spin3D] {
                     app.config.cover_mode = cover_mode;
@@ -553,12 +543,6 @@ mod tests {
                                     "{width}×{height} {view:?} {cover_mode:?} {eq:?} {palette:?}"
                                 );
                             }
-                            let text: String =
-                                buffer.content().iter().map(|cell| cell.symbol()).collect();
-                            assert_eq!(
-                                text.contains("Lyrics check"),
-                                matches!(view, PlayerView::CoverLyrics | PlayerView::SideLyrics)
-                            );
                             assert!(app.hitboxes.target(&HitAction::PlayerView).is_some());
                             assert!(app.hitboxes.target(&HitAction::Visualizer).is_some());
                         }

@@ -105,7 +105,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     match parse_args(std::env::args_os().skip(1)) {
         Action::Version => println!("music-cli {}", env!("CARGO_PKG_VERSION")),
         Action::Help => println!(
-            "music [--ascii] [--] [PATH ...]\n  --ascii        Compatibility mode for this run\n  --cache-info   Show data and cache paths and sizes\n  --clear-cache  Remove library and lyrics caches\n  --version      Print the version"
+            "music [--ascii] [--] [PATH ...]\n  --ascii        Compatibility mode for this run\n  --cache-info   Show data and cache paths and sizes\n  --clear-cache  Remove library cache\n  --version      Print the version"
         ),
         Action::CacheInfo => cache::print_info()?,
         Action::ClearCache => cache::clear()?,

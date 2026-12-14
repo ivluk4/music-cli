@@ -17,11 +17,6 @@ pub enum TrackSource {
         headers: Vec<(String, String)>,
         cover_url: Option<String>,
     },
-    LiveStream {
-        url: String,
-        station_name: String,
-        station_uuid: Option<String>,
-    },
 }
 
 impl std::fmt::Debug for TrackSource {
@@ -34,10 +29,6 @@ impl std::fmt::Debug for TrackSource {
             Self::HttpVod { ext, .. } => formatter
                 .debug_struct("HttpVod")
                 .field("ext", &redact(ext))
-                .finish_non_exhaustive(),
-            Self::LiveStream { station_name, .. } => formatter
-                .debug_struct("LiveStream")
-                .field("station_name", &redact(station_name))
                 .finish_non_exhaustive(),
         }
     }
@@ -60,27 +51,6 @@ impl std::fmt::Debug for YtTrackItem {
             .field("id", &redact(&self.id))
             .field("title", &redact(&self.title))
             .field("duration_ms", &self.duration_ms)
-            .finish_non_exhaustive()
-    }
-}
-
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RadioStation {
-    pub uuid: String,
-    pub name: String,
-    pub url_resolved: String,
-    pub country: String,
-    pub codec: String,
-    pub bitrate: u32,
-    pub tags: String,
-}
-
-impl std::fmt::Debug for RadioStation {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("RadioStation")
-            .field("name", &redact(&self.name))
-            .field("bitrate", &self.bitrate)
             .finish_non_exhaustive()
     }
 }
@@ -418,13 +388,11 @@ pub enum SourceTab {
     #[default]
     Local,
     YouTube,
-    Radio,
-    Yandex,
     SoundCloud,
 }
 
 impl SourceTab {
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 3;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -518,21 +486,18 @@ impl VisualizerMode {
 pub enum PlayerView {
     #[default]
     Split,
-    CoverLyrics,
-    SideLyrics,
+    #[serde(alias = "CoverLyrics", alias = "SideLyrics")]
     CoverOnly,
 }
 
 impl PlayerView {
     pub fn is_centered_zen(self) -> bool {
-        matches!(self, Self::CoverLyrics | Self::CoverOnly)
+        matches!(self, Self::CoverOnly)
     }
 
     pub fn next(self) -> Self {
         match self {
-            Self::Split => Self::CoverLyrics,
-            Self::CoverLyrics => Self::SideLyrics,
-            Self::SideLyrics => Self::CoverOnly,
+            Self::Split => Self::CoverOnly,
             Self::CoverOnly => Self::Split,
         }
     }
@@ -540,8 +505,6 @@ impl PlayerView {
     pub fn label(self) -> &'static str {
         match self {
             Self::Split => "Player & list",
-            Self::CoverLyrics => "Cover + karaoke",
-            Self::SideLyrics => "Cover | lyrics",
             Self::CoverOnly => "Cover only",
         }
     }
@@ -549,8 +512,6 @@ impl PlayerView {
     pub fn zen_layout(self) -> Option<ZenLayout> {
         match self {
             Self::Split => None,
-            Self::CoverLyrics => Some(ZenLayout::CoverLyrics),
-            Self::SideLyrics => Some(ZenLayout::SideLyrics),
             Self::CoverOnly => Some(ZenLayout::CoverOnly),
         }
     }
@@ -559,8 +520,7 @@ impl PlayerView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ZenLayout {
     #[default]
-    CoverLyrics,
-    SideLyrics,
+    #[serde(alias = "CoverLyrics", alias = "SideLyrics")]
     CoverOnly,
     Towers, // Legacy config value, normalized when AppConfig is deserialized.
 }

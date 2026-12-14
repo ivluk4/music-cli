@@ -5,8 +5,8 @@ use crate::core::library::{
     AudioProbe, dir_contains_audio, is_supported_audio, real_directory, regular_file,
 };
 use crate::core::types::{
-    CoverMode, GlyphPalette, IconSet, OutputMode, PlayerView, RadioStation, RepeatMode, SortDir,
-    SortField, SourceTab, VisualizerMode, ZenLayout,
+    CoverMode, GlyphPalette, IconSet, OutputMode, PlayerView, RepeatMode, SortDir, SortField,
+    SourceTab, VisualizerMode, ZenLayout,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -41,9 +41,6 @@ pub struct AppConfig {
     pub audio_device: Option<String>,
     pub output_mode: OutputMode,
     pub equalizer: EqSettings,
-    pub discord_rpc_enabled: bool,
-    pub discord_rpc_client_id: String,
-    pub favorite_stations: Vec<RadioStation>,
     pub ytm_save_session: bool,
     pub global_hotkeys_enabled: bool,
     pub hotkey_play_pause: String,
@@ -102,9 +99,6 @@ impl<'de> Deserialize<'de> for AppConfig {
             audio_device,
             output_mode,
             equalizer,
-            discord_rpc_enabled,
-            discord_rpc_client_id,
-            favorite_stations,
             ytm_save_session,
             global_hotkeys_enabled,
             hotkey_play_pause,
@@ -121,7 +115,7 @@ impl<'de> Deserialize<'de> for AppConfig {
         }
         config.extra = fields;
         if config.zen_layout == ZenLayout::Towers {
-            config.zen_layout = ZenLayout::CoverLyrics;
+            config.zen_layout = ZenLayout::CoverOnly;
             config.visualizer_mode = VisualizerMode::Bars;
         }
         Ok(config)
@@ -143,7 +137,7 @@ impl Default for AppConfig {
             cover_mode: CoverMode::Disc,
             glyph_palette: GlyphPalette::Ascii,
             visualizer_mode: VisualizerMode::Bars,
-            zen_layout: ZenLayout::CoverLyrics,
+            zen_layout: ZenLayout::CoverOnly,
             active_tab: SourceTab::Local,
             tab_views: [PlayerView::Split; SourceTab::COUNT],
             local_view: LocalView::Tracks,
@@ -153,9 +147,6 @@ impl Default for AppConfig {
             audio_device: None,
             output_mode: OutputMode::Shared,
             equalizer: EqSettings::default(),
-            discord_rpc_enabled: false,
-            discord_rpc_client_id: String::new(),
-            favorite_stations: Vec::new(),
             ytm_save_session: false,
             global_hotkeys_enabled: true,
             hotkey_play_pause: "Ctrl+Alt+Space".into(),
@@ -215,10 +206,6 @@ fn config_path() -> &'static Path {
 
 pub fn library_cache_path() -> PathBuf {
     app_data_dir().join("library_cache.json")
-}
-
-pub fn lyrics_cache_dir() -> PathBuf {
-    app_data_dir().join("lyrics_cache")
 }
 
 pub fn load_config() -> (AppConfig, Option<String>) {
@@ -316,13 +303,10 @@ fn merge_config_changes(saved: &mut AppConfig, previous: &AppConfig, current: &A
         ytm_player_view,
         zen_hands,
         transition_particles,
-        favorite_stations,
         ytm_save_session,
         equalizer.enabled,
         equalizer.preset,
         equalizer.custom_gains,
-        discord_rpc_enabled,
-        discord_rpc_client_id,
     );
     for (index, view) in saved.tab_views.iter_mut().enumerate() {
         if previous.tab_views[index] != current.tab_views[index]
@@ -738,13 +722,7 @@ mod tests {
         assert!(config.ytm_save_session);
         assert_eq!(
             config.tab_views,
-            [
-                PlayerView::CoverOnly,
-                PlayerView::Split,
-                PlayerView::Split,
-                PlayerView::Split,
-                PlayerView::Split,
-            ]
+            [PlayerView::CoverOnly, PlayerView::Split, PlayerView::Split]
         );
         let serialized = serde_json::to_value(&config).unwrap();
         assert_eq!(serialized["future_setting"]["enabled"], true);
@@ -876,24 +854,19 @@ mod phase_two_tests {
     use crate::core::audio::eq::EqPreset;
 
     #[test]
-    fn equalizer_and_discord_round_trip_and_merge_independently() {
+    fn equalizer_round_trip_and_merge_independently() {
         let baseline: AppConfig = serde_json::from_str(r#"{"volume":0.5}"#).unwrap();
         assert_eq!(baseline.equalizer, EqSettings::default());
-        assert!(!baseline.discord_rpc_enabled);
         let partial: AppConfig = serde_json::from_str(r#"{"equalizer":{"enabled":true}}"#).unwrap();
         assert_eq!(partial.equalizer.preset, EqPreset::Flat);
 
         let mut saved = partial;
-        saved.discord_rpc_client_id = "123456789012345678".into();
         let mut current = baseline.clone();
         current.equalizer.adjust(0, 5.0);
-        current.discord_rpc_enabled = true;
         assert!(merge_config_changes(&mut saved, &baseline, &current));
         assert!(saved.equalizer.enabled);
         assert_eq!(saved.equalizer.preset, EqPreset::Custom);
         assert_eq!(saved.equalizer.custom_gains, [5.0, 0.0, 0.0, 0.0, 0.0]);
-        assert!(saved.discord_rpc_enabled);
-        assert_eq!(saved.discord_rpc_client_id, "123456789012345678");
         assert_eq!(
             serde_json::from_str::<AppConfig>(&serde_json::to_string(&saved).unwrap()).unwrap(),
             saved
@@ -923,7 +896,7 @@ mod phase_two_tests {
             serde_json::from_str(r#"{"visualizer_mode":"Orbit","zen_layout":"SideLyrics"}"#)
                 .unwrap();
         assert_eq!(orbit.visualizer_mode, VisualizerMode::Perimeter);
-        assert_eq!(orbit.zen_layout, ZenLayout::SideLyrics);
+        assert_eq!(orbit.zen_layout, ZenLayout::CoverOnly);
         assert_eq!(
             serde_json::to_value(&orbit).unwrap()["visualizer_mode"],
             "Perimeter"
@@ -934,10 +907,10 @@ mod phase_two_tests {
                 r#"{{"visualizer_mode":"{legacy_eq}","zen_layout":"Towers","future_setting":7}}"#
             );
             let migrated: AppConfig = serde_json::from_str(&raw).unwrap();
-            assert_eq!(migrated.zen_layout, ZenLayout::CoverLyrics);
+            assert_eq!(migrated.zen_layout, ZenLayout::CoverOnly);
             assert_eq!(migrated.visualizer_mode, VisualizerMode::Bars);
             let serialized = serde_json::to_value(&migrated).unwrap();
-            assert_eq!(serialized["zen_layout"], "CoverLyrics");
+            assert_eq!(serialized["zen_layout"], "CoverOnly");
             assert_eq!(serialized["visualizer_mode"], "Bars");
             assert_eq!(serialized["future_setting"], 7);
         }

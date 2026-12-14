@@ -47,8 +47,6 @@ impl App {
             self.transport = Transport::default();
             self.pending_stream_meta = None;
             self.stream_now_playing = None;
-            self.lyrics = crate::core::lyrics::LyricsState::Idle;
-            self.loaded_lyrics_track = None;
             self.loaded_art_track = None;
             self.cover = crate::core::art::CoverRenderer::new();
             self.graphics.invalidate();
@@ -82,12 +80,6 @@ impl App {
         self.queue.is_mix = mix;
         self.ytm.reset_mix();
         self.audio.set_queue_revision(self.queue.revision);
-        if matches!(
-            self.queue.current().map(|entry| &entry.source),
-            Some(QueueSource::Radio(_))
-        ) {
-            self.send_prime(None, None);
-        }
         self.open_current(None);
     }
 
@@ -136,16 +128,11 @@ impl App {
             resume_ms: None,
         };
         match &entry.source {
-            QueueSource::Local | QueueSource::ImportedLocal(_) => {
+            QueueSource::Local => {
                 self.select_track_in_list(entry.track_id);
                 if let Some(playable) = self.queued_local(&entry).map(Playable::from) {
                     self.send_playable(&entry, playable, intent);
                 }
-            }
-            QueueSource::Radio(meta) => {
-                let playable = Playable::from(meta.as_ref());
-                self.pending_stream_meta = Some(meta.as_ref().clone());
-                self.send_playable(&entry, playable, intent);
             }
             QueueSource::Ytm(_) => {
                 self.ytm.playback_error = None;
@@ -154,9 +141,6 @@ impl App {
                 } else {
                     self.resolve_current(&entry, intent);
                 }
-            }
-            QueueSource::Yandex(item) => {
-                self.resolve_ym_current(entry.id, item, intent);
             }
             QueueSource::SoundCloud(item) => {
                 self.resolve_sc_current(entry.id, item, intent);
@@ -168,7 +152,6 @@ impl App {
     fn queued_local<'a>(&'a self, entry: &'a QueueEntry) -> Option<&'a TrackMeta> {
         match &entry.source {
             QueueSource::Local => self.local_track(entry.track_id),
-            QueueSource::ImportedLocal(meta) => Some(meta),
             _ => None,
         }
     }
@@ -437,7 +420,7 @@ impl App {
         match entry {
             Some(
                 entry @ QueueEntry {
-                    source: QueueSource::Local | QueueSource::ImportedLocal(_),
+                    source: QueueSource::Local,
                     ..
                 },
             ) => {
@@ -975,7 +958,7 @@ mod tests {
     }
 
     #[test]
-    fn media_snapshot_uses_decoder_seekability_for_youtube_and_never_seeks_live_radio() {
+    fn media_snapshot_uses_decoder_seekability_for_youtube() {
         let (mut app, audio, _) = App::for_test(AppConfig::default());
         let (requested, _) = workers(&mut app);
         app.start_queue(vec![ytm("SampleID001")], 0, true, None, false);
@@ -990,38 +973,6 @@ mod tests {
         assert!(youtube.can_seek);
         app.snapshot.seekable = false;
         assert!(!app.media_snapshot().can_seek);
-        audio.try_iter().for_each(drop);
-
-        app.active_tab = SourceTab::Radio;
-        app.radio_stations.push(RadioStation {
-            uuid: "fixture".into(),
-            name: "Fixture Radio".into(),
-            url_resolved: "https://radio.invalid/live".into(),
-            tags: String::new(),
-            country: "RU".into(),
-            codec: "MP3".into(),
-            bitrate: 128,
-        });
-        app.play_current_tab_selection();
-        assert!(matches!(
-            audio.try_recv(),
-            Ok(AudioCommand::PrimeNext { .. })
-        ));
-        let (_, playing) = opened(&mut app, &audio);
-        playing_snapshot(&mut app, playing);
-        app.snapshot.duration_ms = None;
-        let radio = app.media_snapshot();
-        assert_eq!(radio.title, "Fixture Radio");
-        assert_eq!(radio.album, "Radio");
-        assert_eq!(radio.duration_ms, None);
-        assert!(!radio.can_seek);
-        audio.try_iter().for_each(drop);
-        app.media_command(Command::SetPosition {
-            track_id: radio.track_id.unwrap(),
-            position_ms: 500,
-        });
-        app.media_command(Command::SeekRelative(10_000));
-        assert!(audio.is_empty());
     }
 
     #[test]
@@ -1106,80 +1057,6 @@ mod tests {
         app.handle_resolve(resolved(repeated, "http://late.invalid"));
         assert!(audio.try_recv().is_err());
         assert_eq!(app.queue.position(), Some(1));
-    }
-
-    #[test]
-    fn radio_clears_the_prime_and_rejects_previous_gapless_transition() {
-        let fixture = TestLibrary::new();
-        let local = fixture.track("first.mp3");
-        let next = fixture.track("next.mp3");
-        let (mut app, audio, events) = App::for_test(AppConfig::default());
-        app.tracks_by_id.insert(local.id, local.clone());
-        app.tracks_by_id.insert(next.id, next.clone());
-        app.start_local_queue(vec![local.id, next.id], 0, true);
-        let (old_open, _) = opened(&mut app, &audio);
-        let AudioCommand::PrimeNext {
-            transition: Some(transition),
-            playable: Some(_),
-        } = audio.try_recv().unwrap()
-        else {
-            panic!("expected a local prime")
-        };
-
-        app.radio_loaded_once = true;
-        app.radio_stations.push(RadioStation {
-            uuid: "fixture".into(),
-            name: "Fixture Radio".into(),
-            url_resolved: "https://radio.invalid/live".into(),
-            tags: String::new(),
-            country: String::new(),
-            codec: "MP3".into(),
-            bitrate: 128,
-        });
-        app.switch_tab(SourceTab::Radio);
-        app.play_current_tab_selection();
-        assert!(matches!(
-            audio.try_recv().unwrap(),
-            AudioCommand::PrimeNext {
-                playable: None,
-                transition: None
-            }
-        ));
-        let (_, playing) = opened(&mut app, &audio);
-        assert_eq!(app.queue.track_ids(), [playing]);
-        assert!(matches!(
-            app.queue.current().unwrap().source,
-            QueueSource::Radio(_)
-        ));
-        assert!(matches!(
-            audio.try_recv().unwrap(),
-            AudioCommand::PrimeNext { playable: None, .. }
-        ));
-        events
-            .send(AudioEvent::TrackChanged {
-                transition,
-                track_id: next.id,
-                generation: 1,
-                capabilities: SourceCapabilities::default(),
-                source_format: SourceFormatInfo {
-                    codec: "MP3".into(),
-                    sample_rate: 48_000,
-                    channels: 1,
-                    bit_depth: None,
-                },
-            })
-            .unwrap();
-        events
-            .send(AudioEvent::Ended {
-                track_id: local.id,
-                request_id: old_open,
-            })
-            .unwrap();
-        app.tick(0.0);
-        assert_eq!(app.queue.track_ids(), [playing]);
-        assert_eq!(app.current_track().map(|track| track.id), None);
-        assert_eq!(app.stream_now_playing.as_ref().unwrap().id, playing);
-        assert!(audio.try_recv().is_err());
     }
 
     #[test]

@@ -1,10 +1,8 @@
 use crate::core::sc::model::ScTrackItem;
-use crate::core::types::{RepeatMode, RequestId, TrackId, TrackMeta, YtTrackItem};
-use crate::core::ym::model::YmTrackItem;
+use crate::core::types::{RepeatMode, RequestId, TrackId, YtTrackItem};
 use crate::core::ytm::model::{BrowseTarget, Continuation};
 use rand::seq::SliceRandom;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QueueEntryId(u64);
@@ -18,11 +16,8 @@ impl QueueEntryId {
 #[derive(Clone, Debug)]
 pub enum QueueSource {
     Local,
-    ImportedLocal(Arc<TrackMeta>),
     Ytm(YtTrackItem),
-    Yandex(YmTrackItem),
     SoundCloud(ScTrackItem),
-    Radio(Box<TrackMeta>),
 }
 
 #[derive(Clone, Debug)]
@@ -114,9 +109,6 @@ impl QueueState {
 
     pub fn next(&self, repeat: RepeatMode, eof: bool) -> Option<usize> {
         let current = self.position?;
-        if matches!(self.current()?.source, QueueSource::Radio(_)) {
-            return None;
-        }
         if eof && repeat == RepeatMode::One {
             return Some(current);
         }

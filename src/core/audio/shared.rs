@@ -15,11 +15,6 @@ use ringbuf::{HeapCons, HeapProd};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-#[cfg(target_os = "android")]
-mod termux;
-#[cfg(target_os = "android")]
-pub use termux::{SharedOutput, list_output_devices};
-
 const CONSUMED: u64 = 1 << 63;
 
 pub(super) enum TransitionStatus {
