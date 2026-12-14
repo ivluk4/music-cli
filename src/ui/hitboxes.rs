@@ -23,6 +23,8 @@ pub enum HitAction {
     Progress,
     Tab(SourceTab),
     ScSection(crate::core::sc::model::ScSection),
+    ScPrevPage,
+    ScNextPage,
     LocalTab(LocalView),
     LocalBreadcrumb(usize),
     PlayFolder,

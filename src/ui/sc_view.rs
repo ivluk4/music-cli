@@ -164,6 +164,18 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
         return;
     }
 
+    let has_prev = app.sc.has_prev_page();
+    let has_next = app.sc.has_next_page();
+    let (list_area, pager_area) = if (has_prev || has_next) && area.height >= 3 {
+        let h = area.height - 1;
+        (
+            Rect::new(area.x, area.y, area.width, h),
+            Some(Rect::new(area.x, area.y + h, area.width, 1)),
+        )
+    } else {
+        (area, None)
+    };
+
     let playing_id = app.queue.current().map(|entry| entry.track_id);
     let items: Vec<ListItem> = tracks
         .iter()
@@ -183,7 +195,7 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
                 "  "
             };
             let label = format!("{} — {}", track.artist, track.title);
-            let avail_w = area
+            let avail_w = list_area
                 .width
                 .saturating_sub(cells(&dur).saturating_add(4))
                 .max(8);
@@ -213,8 +225,55 @@ pub fn draw_sc_list(frame: &mut Frame, app: &mut App, mut area: Rect) {
     let mut state = ListState::default()
         .with_selected(Some(app.sc.selected))
         .with_offset(app.sc.scroll);
-    frame.render_stateful_widget(List::new(items), area, &mut state);
+    frame.render_stateful_widget(List::new(items), list_area, &mut state);
     app.sc.scroll = state.offset();
+
+    if let Some(pager) = pager_area {
+        draw_pager(frame, app, pager, has_prev, has_next);
+    }
+}
+
+fn draw_pager(frame: &mut Frame, app: &mut App, area: Rect, has_prev: bool, has_next: bool) {
+    let active = Style::default()
+        .fg(Color::Rgb(255, 130, 50))
+        .add_modifier(Modifier::BOLD);
+    let disabled = Style::default().fg(Color::Rgb(75, 82, 96));
+    let dim = Style::default().fg(Color::Rgb(130, 142, 162));
+
+    let prev_label = " ◀ Back ";
+    let next_label = " Next ▶ ";
+    let page_label = format!("  Page {}  ", app.sc.page_number());
+    let prev_w = cells(prev_label);
+    let next_w = cells(next_label);
+    let page_w = cells(&page_label);
+
+    let mut x = area.x;
+    let prev_rect = Rect::new(x, area.y, prev_w, 1).intersection(area);
+    frame.render_widget(
+        Paragraph::new(prev_label).style(if has_prev { active } else { disabled }),
+        prev_rect,
+    );
+    if has_prev {
+        app.hitboxes.add(prev_rect, HitAction::ScPrevPage);
+    }
+    x = x.saturating_add(prev_w);
+
+    if x.saturating_add(page_w).saturating_add(next_w) <= area.right() {
+        let page_rect = Rect::new(x, area.y, page_w, 1);
+        frame.render_widget(Paragraph::new(page_label).style(dim), page_rect);
+        x = x.saturating_add(page_w);
+    }
+
+    if x.saturating_add(next_w) <= area.right() {
+        let next_rect = Rect::new(x, area.y, next_w, 1);
+        frame.render_widget(
+            Paragraph::new(next_label).style(if has_next { active } else { disabled }),
+            next_rect,
+        );
+        if has_next {
+            app.hitboxes.add(next_rect, HitAction::ScNextPage);
+        }
+    }
 }
 
 fn account_status_line(app: &App) -> Line<'static> {

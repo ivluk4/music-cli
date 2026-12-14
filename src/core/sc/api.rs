@@ -1,4 +1,4 @@
-use super::model::{ScPlaylist, ScTrackItem, ScUser};
+use super::model::{ScPlaylist, ScSection, ScTrackItem, ScUser};
 use rand::seq::SliceRandom;
 use regex::Regex;
 use serde_json::Value;
@@ -203,15 +203,18 @@ impl ScApi {
         Ok(self.me()?.id)
     }
 
-    pub fn search_tracks(&mut self, query: &str) -> Result<Vec<ScTrackItem>, String> {
+    pub fn search_tracks(
+        &mut self,
+        query: &str,
+    ) -> Result<(Vec<ScTrackItem>, Option<String>), String> {
         let query = query.trim();
         if query.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), None));
         }
         if query.starts_with("https://soundcloud.com/")
             || query.starts_with("http://soundcloud.com/")
         {
-            return self.resolve_url_tracks(query);
+            return self.resolve_url_tracks(query).map(|tracks| (tracks, None));
         }
         let limit = SEARCH_LIMIT.to_string();
         let value = self.get_json(
@@ -223,7 +226,10 @@ impl ScApi {
             ],
             false,
         )?;
-        Ok(collection(&value).iter().filter_map(parse_track).collect())
+        Ok((
+            collection(&value).iter().filter_map(parse_track).collect(),
+            next_href(&value),
+        ))
     }
 
     pub fn resolve_url_tracks(&mut self, target_url: &str) -> Result<Vec<ScTrackItem>, String> {
@@ -256,28 +262,79 @@ impl ScApi {
             .collect())
     }
 
-    pub fn discover_tracks(&mut self) -> Result<Vec<ScTrackItem>, String> {
-        const MAX_PER_PLAYLIST: usize = 3;
-        const MAX_PER_AUTHOR: usize = 2;
+    pub fn discover_tracks(&mut self) -> Result<(Vec<ScTrackItem>, Option<String>), String> {
+        if let Ok(value) =
+            self.get_json("/mixed-selections", &[("limit", "20")], self.token.is_some())
+        {
+            let next = next_href(&value);
+            let out = self.extract_discover_page(&value);
+            if !out.is_empty() {
+                return Ok((out, next));
+            }
+        }
 
+        if self.token.is_some() {
+            let limit = LIST_LIMIT.to_string();
+            if let Ok(value) = self.get_json(
+                "/stream",
+                &[("limit", &limit), ("linked_partitioning", "1")],
+                true,
+            ) {
+                let next = next_href(&value);
+                let out = self.extract_discover_page(&value);
+                if !out.is_empty() {
+                    return Ok((out, next));
+                }
+            }
+        }
+
+        // Recent popular tracks fallback (last_month sorted by playback_count).
+        let limit = LIST_LIMIT.to_string();
+        let value = self.get_json(
+            "/search/tracks",
+            &[
+                ("q", "music"),
+                ("filter.created_at", "last_month"),
+                ("limit", &limit),
+                ("linked_partitioning", "1"),
+            ],
+            false,
+        )?;
+        let next = next_href(&value);
+        let out = self.extract_discover_page(&value);
+        Ok((out, next))
+    }
+
+    pub fn next_tracks_page(
+        &mut self,
+        href: &str,
+        section: ScSection,
+    ) -> Result<(Vec<ScTrackItem>, Option<String>), String> {
+        let auth = section == ScSection::Likes
+            || (section == ScSection::Discover && self.token.is_some());
+        let value = self.get_json(href, &[], auth)?;
+        let next = next_href(&value);
+        let tracks = match section {
+            ScSection::Likes => collection(&value)
+                .iter()
+                .filter_map(|entry| entry.get("track").and_then(parse_track))
+                .collect(),
+            ScSection::Search => collection(&value).iter().filter_map(parse_track).collect(),
+            ScSection::Discover => self.extract_discover_page(&value),
+            ScSection::Playlists => Vec::new(),
+        };
+        Ok((tracks, next))
+    }
+
+    fn extract_discover_page(&mut self, value: &Value) -> Vec<ScTrackItem> {
         fn push_unique(
             out: &mut Vec<ScTrackItem>,
             seen: &mut HashSet<String>,
-            author_counts: &mut HashMap<String, usize>,
             track: ScTrackItem,
-        ) -> bool {
-            if out.len() >= LIST_LIMIT || seen.contains(&track.id) {
-                return false;
+        ) {
+            if out.len() < LIST_LIMIT && seen.insert(track.id.clone()) {
+                out.push(track);
             }
-            let author_key = track.artist.trim().to_ascii_lowercase();
-            let count = author_counts.get(&author_key).copied().unwrap_or(0);
-            if count >= MAX_PER_AUTHOR {
-                return false;
-            }
-            seen.insert(track.id.clone());
-            *author_counts.entry(author_key).or_insert(0) += 1;
-            out.push(track);
-            true
         }
 
         fn is_trending_selection(selection: &Value) -> bool {
@@ -293,31 +350,25 @@ impl ScApi {
 
         let mut out = Vec::new();
         let mut seen = HashSet::new();
-        let mut author_counts = HashMap::new();
         let mut rng = rand::rng();
 
-        if let Ok(value) =
-            self.get_json("/mixed-selections", &[("limit", "20")], self.token.is_some())
-        {
-            let mut selections: Vec<&Value> = collection(&value).iter().collect();
-            // Shuffle first so each refresh varies, then keep trending/new selections ahead.
+        let entries = collection(value);
+        if entries.iter().any(|entry| entry.get("items").is_some()) {
+            let mut selections: Vec<&Value> = entries.iter().collect();
             selections.shuffle(&mut rng);
             selections.sort_by_key(|s| usize::from(!is_trending_selection(s)));
 
             for selection in selections {
-                let mut items: Vec<&Value> = selection
+                let items = selection
                     .get("items")
                     .map(collection)
-                    .unwrap_or_default()
-                    .iter()
-                    .collect();
-                items.shuffle(&mut rng);
+                    .unwrap_or_default();
                 for item in items {
                     if out.len() >= LIST_LIMIT {
                         break;
                     }
                     if let Some(track) = parse_track(item) {
-                        push_unique(&mut out, &mut seen, &mut author_counts, track);
+                        push_unique(&mut out, &mut seen, track);
                     } else {
                         let mut tracks = self
                             .extract_playlist_tracks(item)
@@ -340,15 +391,8 @@ impl ScApi {
                                 tracks = fetched;
                             }
                         }
-                        tracks.shuffle(&mut rng);
-                        let mut added = 0;
                         for track in tracks {
-                            if push_unique(&mut out, &mut seen, &mut author_counts, track) {
-                                added += 1;
-                                if added >= MAX_PER_PLAYLIST {
-                                    break;
-                                }
-                            }
+                            push_unique(&mut out, &mut seen, track);
                         }
                     }
                 }
@@ -356,66 +400,32 @@ impl ScApi {
                     break;
                 }
             }
-            if !out.is_empty() {
-                out.shuffle(&mut rng);
-                return Ok(out);
-            }
-        }
-
-        if self.token.is_some() {
-            let limit = LIST_LIMIT.to_string();
-            if let Ok(value) = self.get_json(
-                "/stream",
-                &[("limit", &limit), ("linked_partitioning", "1")],
-                true,
-            ) {
-                for entry in collection(&value) {
-                    if let Some(track) = entry
+        } else {
+            let mut ranked: Vec<(u64, ScTrackItem)> = entries
+                .iter()
+                .filter_map(|entry| {
+                    let plays = entry
+                        .get("playback_count")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    entry
                         .get("track")
                         .and_then(parse_track)
                         .or_else(|| parse_track(entry))
-                    {
-                        push_unique(&mut out, &mut seen, &mut author_counts, track);
-                    }
-                }
-                if !out.is_empty() {
-                    out.shuffle(&mut rng);
-                    return Ok(out);
-                }
+                        .map(|track| (plays, track))
+                })
+                .collect();
+            ranked.sort_by(|a, b| b.0.cmp(&a.0));
+            for (_, track) in ranked {
+                push_unique(&mut out, &mut seen, track);
             }
         }
 
-        // Recent popular tracks fallback (last_month sorted by playback_count).
-        let limit = LIST_LIMIT.to_string();
-        let value = self.get_json(
-            "/search/tracks",
-            &[
-                ("q", "music"),
-                ("filter.created_at", "last_month"),
-                ("limit", &limit),
-                ("linked_partitioning", "1"),
-            ],
-            false,
-        )?;
-        let mut ranked: Vec<(u64, ScTrackItem)> = collection(&value)
-            .iter()
-            .filter_map(|entry| {
-                let plays = entry
-                    .get("playback_count")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                parse_track(entry).map(|track| (plays, track))
-            })
-            .collect();
-        ranked.sort_by(|a, b| b.0.cmp(&a.0));
-        for (_, track) in ranked {
-            push_unique(&mut out, &mut seen, &mut author_counts, track);
-        }
         out.shuffle(&mut rng);
-        Ok(out)
+        out
     }
 
-    pub fn likes(&mut self) -> Result<Vec<ScTrackItem>, String> {
+    pub fn likes(&mut self) -> Result<(Vec<ScTrackItem>, Option<String>), String> {
         if self.token.is_none() {
             return Err("Sign in to SoundCloud for likes (press L)".into());
         }
@@ -426,10 +436,13 @@ impl ScApi {
             &[("limit", &limit), ("linked_partitioning", "1")],
             true,
         )?;
-        Ok(collection(&value)
-            .iter()
-            .filter_map(|entry| entry.get("track").and_then(parse_track))
-            .collect())
+        Ok((
+            collection(&value)
+                .iter()
+                .filter_map(|entry| entry.get("track").and_then(parse_track))
+                .collect(),
+            next_href(&value),
+        ))
     }
 
     pub fn user_playlists(&mut self) -> Result<Vec<ScPlaylist>, String> {
@@ -837,6 +850,15 @@ fn collection(value: &Value) -> &[Value] {
         .and_then(Value::as_array)
         .map(Vec::as_slice)
         .unwrap_or_default()
+}
+
+fn next_href(value: &Value) -> Option<String> {
+    value
+        .get("next_href")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 fn json_id(value: Option<&Value>) -> Option<String> {

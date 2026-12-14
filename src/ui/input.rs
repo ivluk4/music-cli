@@ -238,6 +238,14 @@ fn handle_key(app: &mut App, key: KeyEvent) {
                 app.set_sc_section(crate::core::sc::model::ScSection::ALL[usize::from(n - 1)]);
                 return;
             }
+            KeyCode::Char('<') => {
+                app.sc_prev_page();
+                return;
+            }
+            KeyCode::Char('>') => {
+                app.sc_next_page();
+                return;
+            }
             KeyCode::F(5) => {
                 app.sc_refresh();
                 return;
@@ -434,6 +442,8 @@ fn handle_mouse(app: &mut App, mouse: MouseEvent) {
             }
             HitAction::Tab(tab) => app.switch_tab(tab),
             HitAction::ScSection(section) => app.set_sc_section(section),
+            HitAction::ScPrevPage => app.sc_prev_page(),
+            HitAction::ScNextPage => app.sc_next_page(),
             HitAction::LocalTab(view) => app.switch_local_view(view),
             HitAction::LocalBreadcrumb(depth) => app.go_to_local_depth(depth),
             HitAction::PlayFolder => app.play_local_folder(),

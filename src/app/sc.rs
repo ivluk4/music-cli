@@ -19,18 +19,27 @@ pub struct ScState {
     pub auth_dialog: Option<ScAuthDialog>,
     pub search: TextField,
     pub search_tracks: Vec<ScTrackItem>,
+    pub search_next: Option<String>,
+    pub search_history: Vec<(Vec<ScTrackItem>, Option<String>)>,
     pub search_busy: bool,
     pub search_req: Option<RequestId>,
 
     pub likes_tracks: Vec<ScTrackItem>,
+    pub likes_next: Option<String>,
+    pub likes_history: Vec<(Vec<ScTrackItem>, Option<String>)>,
     pub likes_loaded: bool,
     pub likes_busy: bool,
     pub likes_req: Option<RequestId>,
 
     pub discover_tracks: Vec<ScTrackItem>,
+    pub discover_next: Option<String>,
+    pub discover_history: Vec<(Vec<ScTrackItem>, Option<String>)>,
     pub discover_loaded: bool,
     pub discover_busy: bool,
     pub discover_req: Option<RequestId>,
+
+    pub more_busy: bool,
+    pub more_req: Option<RequestId>,
 
     pub playlists: Vec<ScPlaylist>,
     pub playlists_loaded: bool,
@@ -50,6 +59,9 @@ pub struct ScState {
 
 impl ScState {
     pub fn is_busy(&self) -> bool {
+        if self.more_busy {
+            return true;
+        }
         match self.section {
             ScSection::Search => self.search_busy,
             ScSection::Likes => self.likes_busy,
@@ -81,6 +93,28 @@ impl ScState {
             self.playlists.len()
         } else {
             self.current_tracks().map_or(0, <[ScTrackItem]>::len)
+        }
+    }
+
+    pub fn page_number(&self) -> usize {
+        match self.section {
+            ScSection::Discover => self.discover_history.len() + 1,
+            ScSection::Likes => self.likes_history.len() + 1,
+            ScSection::Search => self.search_history.len() + 1,
+            ScSection::Playlists => 1,
+        }
+    }
+
+    pub fn has_prev_page(&self) -> bool {
+        self.page_number() > 1
+    }
+
+    pub fn has_next_page(&self) -> bool {
+        match self.section {
+            ScSection::Discover => self.discover_next.is_some(),
+            ScSection::Likes => self.likes_next.is_some(),
+            ScSection::Search => self.search_next.is_some(),
+            ScSection::Playlists => false,
         }
     }
 
@@ -131,6 +165,7 @@ impl App {
             }
             ScSection::Likes => {
                 self.sc.likes_loaded = false;
+                self.sc.likes_history.clear();
                 self.request_sc_likes();
             }
             ScSection::Playlists => {
@@ -143,6 +178,7 @@ impl App {
             }
             ScSection::Discover => {
                 self.sc.discover_loaded = false;
+                self.sc.discover_history.clear();
                 self.request_sc_discover();
             }
         }
@@ -180,6 +216,68 @@ impl App {
         self.sc.selected = (self.sc.selected as isize + delta).clamp(0, max_idx as isize) as usize;
     }
 
+    pub fn sc_next_page(&mut self) {
+        if self.sc.is_busy() {
+            return;
+        }
+        let next_href = match self.sc.section {
+            ScSection::Discover => self.sc.discover_next.clone(),
+            ScSection::Likes => self.sc.likes_next.clone(),
+            ScSection::Search => self.sc.search_next.clone(),
+            ScSection::Playlists => None,
+        };
+        let Some(next_href) = next_href else {
+            return;
+        };
+        self.sc.error = None;
+        let request_id = self.alloc_req();
+        self.sc.more_busy = true;
+        self.sc.more_req = Some(request_id);
+        let _ = self.sc_req_tx.send(ScRequest::LoadMoreTracks {
+            request_id,
+            section: self.sc.section,
+            next_href,
+        });
+    }
+
+    pub fn sc_prev_page(&mut self) {
+        if self.sc.is_busy() {
+            return;
+        }
+        let popped = match self.sc.section {
+            ScSection::Discover => self
+                .sc
+                .discover_history
+                .pop()
+                .map(|(tracks, next)| {
+                    self.sc.discover_tracks = tracks;
+                    self.sc.discover_next = next;
+                }),
+            ScSection::Likes => self
+                .sc
+                .likes_history
+                .pop()
+                .map(|(tracks, next)| {
+                    self.sc.likes_tracks = tracks;
+                    self.sc.likes_next = next;
+                }),
+            ScSection::Search => self
+                .sc
+                .search_history
+                .pop()
+                .map(|(tracks, next)| {
+                    self.sc.search_tracks = tracks;
+                    self.sc.search_next = next;
+                }),
+            ScSection::Playlists => None,
+        };
+        if popped.is_some() {
+            self.sc.error = None;
+            self.sc.selected = 0;
+            self.sc.scroll = 0;
+        }
+    }
+
     pub fn sc_back(&mut self) {
         if self.sc.section == ScSection::Playlists && self.sc.open_playlist.is_some() {
             self.sc.open_playlist = None;
@@ -210,6 +308,7 @@ impl App {
             return;
         }
         self.sc.section = ScSection::Search;
+        self.sc.search_history.clear();
         self.sc.search_busy = true;
         let request_id = self.alloc_req();
         self.sc.search_req = Some(request_id);
@@ -394,9 +493,10 @@ impl App {
                     }
                     self.sc.search_busy = false;
                     match result {
-                        Ok(tracks) => {
+                        Ok((tracks, next)) => {
                             self.sc.error = None;
                             self.sc.search_tracks = tracks;
+                            self.sc.search_next = next;
                             self.sc.selected = 0;
                             self.sc.scroll = 0;
                         }
@@ -412,10 +512,11 @@ impl App {
                     }
                     self.sc.likes_busy = false;
                     match result {
-                        Ok(tracks) => {
+                        Ok((tracks, next)) => {
                             self.sc.error = None;
                             self.sc.likes_loaded = true;
                             self.sc.likes_tracks = tracks;
+                            self.sc.likes_next = next;
                             self.sc.clamp_selection();
                         }
                         Err(err) => {
@@ -430,14 +531,60 @@ impl App {
                     }
                     self.sc.discover_busy = false;
                     match result {
-                        Ok(tracks) => {
+                        Ok((tracks, next)) => {
                             self.sc.error = None;
                             self.sc.discover_loaded = true;
                             self.sc.discover_tracks = tracks;
+                            self.sc.discover_next = next;
                             self.sc.clamp_selection();
                         }
                         Err(err) => {
                             self.sc.error = Some(err.clone());
+                            self.set_status(err);
+                        }
+                    }
+                }
+                ScResponse::MoreTracksResults {
+                    request_id,
+                    section,
+                    result,
+                } => {
+                    if self.sc.more_req != Some(request_id) {
+                        continue;
+                    }
+                    self.sc.more_busy = false;
+                    match result {
+                        Ok((tracks, next)) => {
+                            let (target, next_slot, history) = match section {
+                                ScSection::Discover => (
+                                    &mut self.sc.discover_tracks,
+                                    &mut self.sc.discover_next,
+                                    &mut self.sc.discover_history,
+                                ),
+                                ScSection::Likes => (
+                                    &mut self.sc.likes_tracks,
+                                    &mut self.sc.likes_next,
+                                    &mut self.sc.likes_history,
+                                ),
+                                ScSection::Search => (
+                                    &mut self.sc.search_tracks,
+                                    &mut self.sc.search_next,
+                                    &mut self.sc.search_history,
+                                ),
+                                ScSection::Playlists => continue,
+                            };
+                            if tracks.is_empty() {
+                                *next_slot = None;
+                            } else {
+                                let prev_tracks = std::mem::replace(target, tracks);
+                                let prev_next = next_slot.take();
+                                history.push((prev_tracks, prev_next));
+                                *next_slot = next;
+                                self.sc.selected = 0;
+                                self.sc.scroll = 0;
+                            }
+                        }
+                        Err(err) => {
                             self.set_status(err);
                         }
                     }

@@ -1,5 +1,5 @@
 use super::api::{ResolvedScAudio, ScApi};
-use super::model::{ScPlaylist, ScTrackItem, ScUser};
+use super::model::{ScPlaylist, ScSection, ScTrackItem, ScUser};
 use super::secrets::{ScSecretStore, StoredScSession};
 use crate::core::types::RequestId;
 use crossbeam_channel::{Receiver, Sender};
@@ -25,6 +25,11 @@ pub enum ScRequest {
     LoadDiscover {
         request_id: RequestId,
     },
+    LoadMoreTracks {
+        request_id: RequestId,
+        section: ScSection,
+        next_href: String,
+    },
     LoadUserPlaylists {
         request_id: RequestId,
     },
@@ -46,7 +51,7 @@ pub enum ScResponse {
     AuthError(String),
     SearchTracksResults {
         request_id: RequestId,
-        result: Result<Vec<ScTrackItem>, String>,
+        result: Result<(Vec<ScTrackItem>, Option<String>), String>,
     },
     PlaylistsResults {
         request_id: RequestId,
@@ -54,11 +59,16 @@ pub enum ScResponse {
     },
     LikesResults {
         request_id: RequestId,
-        result: Result<Vec<ScTrackItem>, String>,
+        result: Result<(Vec<ScTrackItem>, Option<String>), String>,
     },
     DiscoverResults {
         request_id: RequestId,
-        result: Result<Vec<ScTrackItem>, String>,
+        result: Result<(Vec<ScTrackItem>, Option<String>), String>,
+    },
+    MoreTracksResults {
+        request_id: RequestId,
+        section: ScSection,
+        result: Result<(Vec<ScTrackItem>, Option<String>), String>,
     },
     PlaylistTracksResults {
         request_id: RequestId,
@@ -157,6 +167,18 @@ fn run_worker(config_dir: PathBuf, req_rx: Receiver<ScRequest>, res_tx: Sender<S
             ScRequest::LoadDiscover { request_id } => {
                 let result = api.discover_tracks();
                 let _ = res_tx.send(ScResponse::DiscoverResults { request_id, result });
+            }
+            ScRequest::LoadMoreTracks {
+                request_id,
+                section,
+                next_href,
+            } => {
+                let result = api.next_tracks_page(&next_href, section);
+                let _ = res_tx.send(ScResponse::MoreTracksResults {
+                    request_id,
+                    section,
+                    result,
+                });
             }
             ScRequest::LoadUserPlaylists { request_id } => {
                 let result = api.user_playlists();
