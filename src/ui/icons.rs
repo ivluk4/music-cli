@@ -8,6 +8,7 @@ pub struct ControlIcons {
     shuffle: [&'static str; 2],
     pub previous: &'static str,
     pub play: &'static str,
+    pub pause: &'static str,
     pub next: &'static str,
 }
 
@@ -15,12 +16,13 @@ impl ControlIcons {
     pub fn for_set(set: IconSet) -> Self {
         match set {
             IconSet::Unicode => Self {
-                repeat: ["↻", "↻", "①"],
+                repeat: ["↻", "⟳", "↻"],
                 volume: ["◀×", "◀)", "◀))"],
-                shuffle: ["⇉", "⤨"],
-                previous: "|◀",
-                play: "▶",
-                next: "▶|",
+                shuffle: ["⇄", "⇄"],
+                previous: "\u{23EE}\u{FE0E}",
+                play: "\u{23F5}\u{FE0E}",
+                pause: "\u{23F8}\u{FE0E}",
+                next: "\u{23ED}\u{FE0E}",
             },
             IconSet::Ascii => Self {
                 repeat: ["-", "R", "1"],
@@ -28,6 +30,7 @@ impl ControlIcons {
                 shuffle: ["--", "X"],
                 previous: "|<",
                 play: ">",
+                pause: "||",
                 next: ">|",
             },
         }
@@ -89,11 +92,11 @@ mod tests {
         let unicode = ControlIcons::for_set(IconSet::Unicode);
         let ascii = ControlIcons::for_set(IconSet::Ascii);
         let modes = [RepeatMode::Off, RepeatMode::All, RepeatMode::One];
-        assert_eq!(modes.map(|mode| unicode.repeat(mode)), ["↻", "↻", "①"]);
+        assert_eq!(modes.map(|mode| unicode.repeat(mode)), ["↻", "⟳", "↻"]);
         assert_eq!(modes.map(|mode| ascii.repeat(mode)), ["-", "R", "1"]);
         assert_eq!(
             [false, true].map(|state| unicode.shuffle(state)),
-            ["⇉", "⤨"]
+            ["⇄", "⇄"]
         );
         assert_eq!([false, true].map(|state| ascii.shuffle(state)), ["--", "X"]);
         assert_eq!(
@@ -105,7 +108,7 @@ mod tests {
             ["<x 0%", "<) 25%", "<)) 100%"]
         );
         assert!(
-            [ascii.previous, ascii.play, ascii.next]
+            [ascii.previous, ascii.play, ascii.pause, ascii.next]
                 .iter()
                 .all(|icon| icon.is_ascii())
         );

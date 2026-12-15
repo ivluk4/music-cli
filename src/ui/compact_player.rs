@@ -1,9 +1,9 @@
 use crate::app::App;
-use crate::core::types::{GlyphPalette, TransportState, format_time_ms};
+use crate::core::types::{RepeatMode, TransportState, format_time_ms};
 use crate::ui::hitboxes::HitAction;
-use crate::ui::icons::{cells, fit_cells};
+use crate::ui::icons::{ControlIcons, cells, fit_cells};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
@@ -18,28 +18,113 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(1),
     ])
     .split(area);
+    const BTN_GAP: u16 = 2;
+
     let show_badge = area.width >= 32;
     let show_volume = area.width >= 44;
-    let show_expand = app.showing_ytm() && area.width >= 56;
+    let show_modes = area.width >= 54;
+    let show_expand = app.showing_ytm() && area.width >= 66;
 
-    let mut constraints = Vec::with_capacity(7);
+    let icons = ControlIcons::for_set(app.icon_set());
+    let [max_shuf_w, max_rep_w, _] = icons.aux_widths();
+    let max_play_w = cells(icons.play).max(cells(icons.pause));
+    let max_vol_w = cells("♪ 100%");
+
+    let prev_label = icons.previous.to_string();
+    let play_label = if app.snapshot.state == TransportState::Playing {
+        icons.pause
+    } else {
+        icons.play
+    }
+    .to_string();
+    let next_label = icons.next.to_string();
+    let shuf_label = icons.shuffle(app.config.shuffle).to_string();
+    let rep_label = icons.repeat(app.config.repeat).to_string();
+    let vol_label = format!("♪ {}%", (app.config.volume * 100.0).round());
+    let expand_label = "Player ↗".to_string();
+
+    let muted = Style::new().fg(Color::Rgb(153, 165, 187));
+    let active = Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD);
+
+    let mut controls: Vec<(String, u16, Alignment, HitAction, Style)> = vec![
+        (
+            prev_label.clone(),
+            cells(&prev_label),
+            Alignment::Center,
+            HitAction::Previous,
+            muted,
+        ),
+        (
+            play_label,
+            max_play_w,
+            Alignment::Center,
+            HitAction::PlayPause,
+            muted,
+        ),
+        (
+            next_label.clone(),
+            cells(&next_label),
+            Alignment::Center,
+            HitAction::Next,
+            muted,
+        ),
+    ];
+    if show_modes {
+        let shuf_style = if app.config.shuffle { active } else { muted };
+        let rep_style = match app.config.repeat {
+            RepeatMode::Off => muted,
+            RepeatMode::All => active,
+            RepeatMode::One => Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+        };
+        controls.push((
+            shuf_label,
+            max_shuf_w,
+            Alignment::Center,
+            HitAction::Shuffle,
+            shuf_style,
+        ));
+        controls.push((
+            rep_label,
+            max_rep_w,
+            Alignment::Center,
+            HitAction::Repeat,
+            rep_style,
+        ));
+    }
+    if show_volume {
+        controls.push((
+            vol_label,
+            max_vol_w,
+            Alignment::Left,
+            HitAction::Volume,
+            muted,
+        ));
+    }
+    if show_expand {
+        let w = cells(&expand_label);
+        controls.push((
+            expand_label,
+            w,
+            Alignment::Center,
+            HitAction::YtmPlayerView,
+            muted,
+        ));
+    }
+
+    let mut constraints = Vec::with_capacity(2 + controls.len() * 2);
     if show_badge {
         constraints.push(Constraint::Length(cells("※ ")));
     }
     constraints.push(Constraint::Min(1));
-    constraints.push(Constraint::Length(5));
-    constraints.push(Constraint::Length(5));
-    constraints.push(Constraint::Length(5));
-    if show_volume {
-        constraints.push(Constraint::Length(10));
-    }
-    if show_expand {
-        constraints.push(Constraint::Length(11));
+    for (idx, (_, width, _, _, _)) in controls.iter().enumerate() {
+        constraints.push(Constraint::Length(*width));
+        if idx + 1 < controls.len() {
+            constraints.push(Constraint::Length(BTN_GAP));
+        }
     }
     let cols = Layout::horizontal(constraints).split(rows[1]);
     let mut col = 0usize;
 
-    let muted = Style::new().fg(Color::Rgb(153, 165, 187));
     frame.render_widget(
         Paragraph::new("─".repeat(usize::from(rows[0].width)))
             .style(Style::new().fg(Color::Rgb(56, 64, 82))),
@@ -63,35 +148,14 @@ pub fn draw(frame: &mut Frame, app: &mut App, area: Rect) {
     );
     col += 1;
 
-    let play = if app.snapshot.state == TransportState::Playing {
-        " Ⅱ "
-    } else {
-        " ▶ "
-    };
-    let mut buttons = vec![
-        (cols[col], " |‹ ".to_string(), HitAction::Previous),
-        (cols[col + 1], play.to_string(), HitAction::PlayPause),
-        (cols[col + 2], " ›| ".to_string(), HitAction::Next),
-    ];
-    col += 3;
-    if show_volume {
-        buttons.push((
-            cols[col],
-            format!(" ♪ {:>3}%", (app.config.volume * 100.0).round()),
-            HitAction::Volume,
-        ));
-        col += 1;
-    }
-    if show_expand {
-        buttons.push((
-            cols[col],
-            " Player ↗ ".to_string(),
-            HitAction::YtmPlayerView,
-        ));
-    }
-    for (rect, label, action) in buttons {
-        frame.render_widget(Paragraph::new(label).style(muted), rect);
+    for (text, _, alignment, action, style) in controls {
+        let rect = cols[col];
+        frame.render_widget(
+            Paragraph::new(text).style(style).alignment(alignment),
+            rect,
+        );
         app.hitboxes.add(rect, action);
+        col += 2;
     }
 
     let duration = app.snapshot.duration_ms.filter(|&ms| ms > 0);
@@ -194,6 +258,48 @@ mod tests {
                 audio.try_recv().unwrap(),
                 AudioCommand::SetVolume(1.0)
             ));
+        }
+    }
+
+    #[test]
+    fn button_positions_stay_fixed_across_all_toggle_states() {
+        let mut cfg = AppConfig::default();
+        cfg.compact_mode = true;
+        let (mut app, _, _) = App::for_test(cfg);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+
+        let actions = [
+            HitAction::Previous,
+            HitAction::PlayPause,
+            HitAction::Next,
+            HitAction::Shuffle,
+            HitAction::Repeat,
+            HitAction::Volume,
+        ];
+        let snapshot_rects =
+            |app: &App| actions.clone().map(|a| app.hitboxes.target(&a).unwrap().rect);
+
+        terminal
+            .draw(|frame| crate::ui::draw(frame, &mut app))
+            .unwrap();
+        let baseline = snapshot_rects(&app);
+
+        for shuffle in [false, true] {
+            for repeat in [RepeatMode::Off, RepeatMode::All, RepeatMode::One] {
+                for volume in [0.0_f32, 0.6, 1.0] {
+                    app.config.shuffle = shuffle;
+                    app.config.repeat = repeat;
+                    app.config.volume = volume;
+                    terminal
+                        .draw(|frame| crate::ui::draw(frame, &mut app))
+                        .unwrap();
+                    assert_eq!(
+                        snapshot_rects(&app),
+                        baseline,
+                        "shifted at shuffle={shuffle} repeat={repeat:?} volume={volume}"
+                    );
+                }
+            }
         }
     }
 }

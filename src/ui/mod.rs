@@ -415,7 +415,7 @@ mod tests {
                     .collect();
                 if tab != SourceTab::YouTube && (width < 72 || height < 16) && height >= 10 {
                     assert!(
-                        screen.contains("▶"),
+                        screen.contains("\u{23F5}"),
                         "{tab:?} at {width}x{height} should show compact player"
                     );
                     assert!(
@@ -438,7 +438,7 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect();
-        assert!(screen.contains("▶"));
+        assert!(screen.contains("\u{23F5}"));
         assert!(!screen.contains("Player ↗"));
     }
 }

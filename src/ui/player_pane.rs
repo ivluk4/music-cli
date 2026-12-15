@@ -108,11 +108,10 @@ fn draw_track_info(frame: &mut Frame, app: &App, artist_area: Rect, title_area: 
 fn draw_controls(frame: &mut Frame, app: &mut App, btn_area: Rect, aux_area: Rect) {
     let icons = ControlIcons::for_set(app.icon_set());
     let is_playing = app.snapshot.state == TransportState::Playing;
-    let play_label = if is_playing {
-        "[ || ]".to_string()
-    } else {
-        format!("[ {} ]", icons.play)
-    };
+    let play_label = format!(
+        "[ {} ]",
+        if is_playing { icons.pause } else { icons.play }
+    );
 
     // Clean borderless transport controls with a subtle bracketed Play/Pause focal point
     let w_seek = cells("-10") + 2;
@@ -247,10 +246,12 @@ pub fn draw_aux_controls(frame: &mut Frame, app: &mut App, aux_area: Rect, icons
         .add_modifier(Modifier::BOLD);
 
     let shuf_style = if app.config.shuffle { active } else { dim };
-    let rep_style = if app.config.repeat == RepeatMode::Off {
-        dim
-    } else {
-        active
+    let rep_style = match app.config.repeat {
+        RepeatMode::Off => dim,
+        RepeatMode::All => active,
+        RepeatMode::One => Style::default()
+            .fg(Color::Yellow)
+            .add_modifier(Modifier::BOLD),
     };
 
     frame.render_widget(
